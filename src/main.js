@@ -6,6 +6,7 @@
 
 import { GameLoop } from './engine/gameLoop.js';
 import { GAME_STATES, StateMachine } from './engine/stateMachine.js';
+import { MicrometerNode } from './entities/micrometer.js';
 import { InputManager } from './input.js';
 import { createMarble, stepMarblePhysics } from './physics.js';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, LoomRenderer } from './renderer.js';
@@ -67,14 +68,16 @@ export function bootstrap() {
   const renderer = new LoomRenderer(LOGICAL_WIDTH, LOGICAL_HEIGHT);
   const stateMachine = new StateMachine(GAME_STATES.TITLE);
 
-  const benchDial = {
+  const benchDial = new MicrometerNode({
     id: 'bench-thimble-01',
-    x: 200,
+    x: 220,
     y: 540,
     radius: 62,
-    steps: 0,
+    initialValue: 5.0,
     label: 'ELEV',
-  };
+    axis: 'elevation',
+    bridgeId: 'bridge-adjustable',
+  });
 
   const bridges = [
     { id: 'bridge-feed', x1: 210, y1: 260, x2: 530, y2: 330, thickness: 10 },
@@ -83,7 +86,7 @@ export function bootstrap() {
   ];
 
   const syncAdjustableBridge = () => {
-    const offset = Math.max(-120, Math.min(120, benchDial.steps * -4));
+    const offset = (benchDial.value - 5.0) * -20;
     bridges[1].y1 = 330 + offset;
     bridges[1].y2 = 375 + offset;
   };
@@ -113,8 +116,10 @@ export function bootstrap() {
       if (!stateMachine.is(GAME_STATES.CALIBRATING) || dialId !== benchDial.id) {
         return;
       }
-      benchDial.steps = Math.max(-30, Math.min(30, benchDial.steps + deltaSteps));
-      syncAdjustableBridge();
+      const res = benchDial.stepBy(deltaSteps);
+      if (res.changed) {
+        syncAdjustableBridge();
+      }
     },
     onConfirm() {
       if (stateMachine.is(GAME_STATES.TITLE)) {
@@ -176,7 +181,7 @@ export function bootstrap() {
         renderer.drawWeavingBridge(ctx, bridge);
       }
       renderer.drawMarble(ctx, marble);
-      renderer.drawMicrometerDial(ctx, benchDial, {
+      benchDial.render(ctx, {
         hovered: input.hoveredDialId === benchDial.id,
         selected: input.selectedDialId === benchDial.id,
       });
