@@ -13,6 +13,14 @@ export const LAUNCH_BUTTON_RECT = Object.freeze({
   height: 48,
 });
 
+export const LEVEL_SELECTOR_ORIGIN = Object.freeze({
+  x: 792,
+  y: 40,
+  pillWidth: 32,
+  pillHeight: 48,
+  gap: 3,
+});
+
 /**
  * Computes overall calibration accuracy percentage [0, 100] across micrometers.
  * @param {Array<{ value: number, targetValue?: number | null }>} micrometers
@@ -61,6 +69,25 @@ export class DiegeticHud {
   }
 
   /**
+   * Returns the 0-based level index if `(x, y)` hits a level selector pill, else -1.
+   * @param {number} x
+   * @param {number} y
+   * @param {number} [totalLevels=7]
+   * @returns {number}
+   */
+  hitTestLevelPill(x, y, totalLevels = 7) {
+    const { x: ox, y: oy, pillWidth, pillHeight, gap } = LEVEL_SELECTOR_ORIGIN;
+    if (y < oy || y > oy + pillHeight) return -1;
+    for (let i = 0; i < totalLevels; i += 1) {
+      const px = ox + i * (pillWidth + gap);
+      if (x >= px && x <= px + pillWidth) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /**
    * Renders the top diegetic brass HUD bar and any active state modal.
    * @param {CanvasRenderingContext2D} ctx
    * @param {{
@@ -78,6 +105,7 @@ export class DiegeticHud {
    */
   render(ctx, data) {
     this._drawTopBar(ctx, data);
+    this._drawLevelSelector(ctx, data);
     this._drawLaunchButton(ctx, data);
 
     if (data.state === GAME_STATES.LEVEL_WIN) {
@@ -151,6 +179,54 @@ export class DiegeticHud {
   }
 
   /**
+   * Draws the compact top-bar level selector (Levels 1-7) with star ratings.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {object} data
+   */
+  _drawLevelSelector(ctx, data) {
+    const { x: ox, y: oy, pillWidth, pillHeight, gap } = LEVEL_SELECTOR_ORIGIN;
+    const total = data.totalLevels ?? 7;
+    const unlockedLevel = data.unlockedLevel ?? total;
+    const starsByLevel = data.starsByLevel ?? {};
+
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (let i = 0; i < total; i += 1) {
+      const levelId = i + 1;
+      const px = ox + i * (pillWidth + gap);
+      const isCurrent = levelId === data.levelNumber;
+      const isUnlocked = levelId <= unlockedLevel;
+      const stars = starsByLevel[levelId] ?? 0;
+
+      ctx.fillStyle = isCurrent
+        ? 'rgba(184, 138, 68, 0.35)'
+        : isUnlocked
+          ? 'rgba(24, 17, 13, 0.9)'
+          : 'rgba(14, 10, 8, 0.65)';
+      ctx.strokeStyle = isCurrent
+        ? '#f5d287'
+        : isUnlocked
+          ? 'rgba(184, 138, 68, 0.5)'
+          : 'rgba(120, 96, 64, 0.25)';
+      ctx.lineWidth = isCurrent ? 1.8 : 1;
+      ctx.fillRect(px, oy, pillWidth, pillHeight);
+      ctx.strokeRect(px, oy, pillWidth, pillHeight);
+
+      ctx.fillStyle = isUnlocked ? '#f3e7cf' : 'rgba(239, 228, 204, 0.3)';
+      ctx.font = '700 12px Consolas, "Courier New", monospace';
+      ctx.fillText(String(levelId), px + pillWidth * 0.5, oy + 17);
+
+      ctx.fillStyle = stars > 0 ? '#f5d287' : 'rgba(239, 228, 204, 0.22)';
+      ctx.font = '10px Consolas, "Courier New", monospace';
+      ctx.fillText(stars > 0 ? `${stars}★` : '•', px + pillWidth * 0.5, oy + 35);
+    }
+
+    ctx.restore();
+  }
+
+  /**
    * @param {CanvasRenderingContext2D} ctx
    * @param {object} data
    */
@@ -175,6 +251,54 @@ export class DiegeticHud {
     ctx.fillStyle = isCalibrating ? '#f8e6be' : 'rgba(239, 228, 204, 0.45)';
     ctx.font = '700 13px Consolas, "Courier New", monospace';
     ctx.fillText('LAUNCH MARBLE', r.x + r.width * 0.5, r.y + r.height * 0.5);
+    ctx.restore();
+  }
+
+  /**
+   * Draws the compact top-bar level selector (Levels 1-7) with star ratings.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {object} data
+   */
+  _drawLevelSelector(ctx, data) {
+    const { x: ox, y: oy, pillWidth, pillHeight, gap } = LEVEL_SELECTOR_ORIGIN;
+    const total = data.totalLevels ?? 7;
+    const unlockedLevel = data.unlockedLevel ?? total;
+    const starsByLevel = data.starsByLevel ?? {};
+
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (let i = 0; i < total; i += 1) {
+      const levelId = i + 1;
+      const px = ox + i * (pillWidth + gap);
+      const isCurrent = levelId === data.levelNumber;
+      const isUnlocked = levelId <= unlockedLevel;
+      const stars = starsByLevel[levelId] ?? 0;
+
+      ctx.fillStyle = isCurrent
+        ? 'rgba(184, 138, 68, 0.35)'
+        : isUnlocked
+          ? 'rgba(24, 17, 13, 0.9)'
+          : 'rgba(14, 10, 8, 0.65)';
+      ctx.strokeStyle = isCurrent
+        ? '#f5d287'
+        : isUnlocked
+          ? 'rgba(184, 138, 68, 0.5)'
+          : 'rgba(120, 96, 64, 0.25)';
+      ctx.lineWidth = isCurrent ? 1.8 : 1;
+      ctx.fillRect(px, oy, pillWidth, pillHeight);
+      ctx.strokeRect(px, oy, pillWidth, pillHeight);
+
+      ctx.fillStyle = isUnlocked ? '#f3e7cf' : 'rgba(239, 228, 204, 0.3)';
+      ctx.font = '700 12px Consolas, "Courier New", monospace';
+      ctx.fillText(String(levelId), px + pillWidth * 0.5, oy + 17);
+
+      ctx.fillStyle = stars > 0 ? '#f5d287' : 'rgba(239, 228, 204, 0.22)';
+      ctx.font = '10px Consolas, "Courier New", monospace';
+      ctx.fillText(stars > 0 ? `${stars}★` : '•', px + pillWidth * 0.5, oy + 35);
+    }
+
     ctx.restore();
   }
 
@@ -212,6 +336,54 @@ export class DiegeticHud {
     ctx.fillStyle = 'rgba(239, 228, 204, 0.72)';
     ctx.font = '12px Consolas, "Courier New", monospace';
     ctx.fillText(modal.hint, this.width * 0.5, my + 144);
+    ctx.restore();
+  }
+
+  /**
+   * Draws the compact top-bar level selector (Levels 1-7) with star ratings.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {object} data
+   */
+  _drawLevelSelector(ctx, data) {
+    const { x: ox, y: oy, pillWidth, pillHeight, gap } = LEVEL_SELECTOR_ORIGIN;
+    const total = data.totalLevels ?? 7;
+    const unlockedLevel = data.unlockedLevel ?? total;
+    const starsByLevel = data.starsByLevel ?? {};
+
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (let i = 0; i < total; i += 1) {
+      const levelId = i + 1;
+      const px = ox + i * (pillWidth + gap);
+      const isCurrent = levelId === data.levelNumber;
+      const isUnlocked = levelId <= unlockedLevel;
+      const stars = starsByLevel[levelId] ?? 0;
+
+      ctx.fillStyle = isCurrent
+        ? 'rgba(184, 138, 68, 0.35)'
+        : isUnlocked
+          ? 'rgba(24, 17, 13, 0.9)'
+          : 'rgba(14, 10, 8, 0.65)';
+      ctx.strokeStyle = isCurrent
+        ? '#f5d287'
+        : isUnlocked
+          ? 'rgba(184, 138, 68, 0.5)'
+          : 'rgba(120, 96, 64, 0.25)';
+      ctx.lineWidth = isCurrent ? 1.8 : 1;
+      ctx.fillRect(px, oy, pillWidth, pillHeight);
+      ctx.strokeRect(px, oy, pillWidth, pillHeight);
+
+      ctx.fillStyle = isUnlocked ? '#f3e7cf' : 'rgba(239, 228, 204, 0.3)';
+      ctx.font = '700 12px Consolas, "Courier New", monospace';
+      ctx.fillText(String(levelId), px + pillWidth * 0.5, oy + 17);
+
+      ctx.fillStyle = stars > 0 ? '#f5d287' : 'rgba(239, 228, 204, 0.22)';
+      ctx.font = '10px Consolas, "Courier New", monospace';
+      ctx.fillText(stars > 0 ? `${stars}★` : '•', px + pillWidth * 0.5, oy + 35);
+    }
+
     ctx.restore();
   }
 }

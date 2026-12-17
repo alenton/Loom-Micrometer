@@ -13,6 +13,7 @@ import { InputManager } from './input.js';
 import { LEVELS } from './levels/levelData.js';
 import { createMarble, stepMarblePhysics } from './physics.js';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, LoomRenderer } from './renderer.js';
+import { SaveSystem } from './progression/saveSystem.js';
 import { MoveBudgetManager } from './rules/moveBudget.js';
 import { computeCalibrationAccuracy, DiegeticHud } from './ui/hud.js';
 
@@ -72,6 +73,7 @@ export function bootstrap() {
 
   const renderer = new LoomRenderer(LOGICAL_WIDTH, LOGICAL_HEIGHT);
   const hud = new DiegeticHud(LOGICAL_WIDTH, LOGICAL_HEIGHT);
+  const saveSystem = new SaveSystem(LEVELS.length);
   const stateMachine = new StateMachine(GAME_STATES.TITLE);
 
   let currentLevelIndex = 0;
@@ -161,6 +163,12 @@ export function bootstrap() {
         stateMachine.transition(GAME_STATES.CALIBRATING);
         return;
       }
+      const pillIdx = hud.hitTestLevelPill(point.x, point.y, LEVELS.length);
+      if (pillIdx >= 0 && saveSystem.isLevelUnlocked(pillIdx + 1)) {
+        loadLevel(pillIdx);
+        stateMachine.transition(GAME_STATES.CALIBRATING, null, { force: true });
+        return;
+      }
       if (stateMachine.is(GAME_STATES.CALIBRATING) && hud.hitTestLaunchButton(point.x, point.y)) {
         resetMarbleToSpawn();
         stateMachine.transition(GAME_STATES.SIMULATING_MARBLE);
@@ -210,6 +218,11 @@ export function bootstrap() {
           }
         }
         if (Math.hypot(marble.x - goal.x, marble.y - goal.y) <= marble.radius + goal.radius) {
+          saveSystem.recordLevelWin(
+            LEVELS[currentLevelIndex].id,
+            moveBudget.movesRemaining,
+            moveBudget.refundsEarned
+          );
           stateMachine.transition(GAME_STATES.LEVEL_WIN);
           return;
         }
@@ -267,6 +280,8 @@ export function bootstrap() {
         pointerY: input.pointer.y,
         failReason: stateMachine.payload?.reason ?? null,
         refundBannerTimer,
+        unlockedLevel: saveSystem.data.unlockedLevel,
+        starsByLevel: saveSystem.data.starsByLevel,
       });
     },
   });
