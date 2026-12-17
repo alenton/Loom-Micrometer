@@ -252,7 +252,7 @@ export function isMarbleOverGap(marble, bridges) {
  * }}
  */
 export function stepMarblePhysics(marble, bridges, dt, config = {}) {
-  if (marble.fallen || marble.severed || dt <= 0) {
+  if (marble.fallen || marble.severed || !Number.isFinite(dt) || dt <= 0) {
     return {
       grounded: marble.grounded,
       fallen: marble.fallen,

@@ -115,9 +115,12 @@ export class InputManager {
     const width = rect.width > 0 ? rect.width : this.logicalWidth;
     const height = rect.height > 0 ? rect.height : this.logicalHeight;
 
+    const x = ((clientX - rect.left) / width) * this.logicalWidth;
+    const y = ((clientY - rect.top) / height) * this.logicalHeight;
+
     return {
-      x: ((clientX - rect.left) / width) * this.logicalWidth,
-      y: ((clientY - rect.top) / height) * this.logicalHeight,
+      x: Math.max(0, Math.min(this.logicalWidth, Number.isFinite(x) ? x : 0)),
+      y: Math.max(0, Math.min(this.logicalHeight, Number.isFinite(y) ? y : 0)),
     };
   }
 

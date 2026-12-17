@@ -105,10 +105,14 @@ export class GameLoop {
    * @param {number} nowMs
    */
   step(nowMs) {
+    if (!Number.isFinite(nowMs)) {
+      return;
+    }
     const rawDt = (nowMs - this._lastTimestamp) / 1000;
     this._lastTimestamp = nowMs;
 
-    const clampedDt = Math.min(Math.max(rawDt, 0), this.maxFrameDt);
+    const safeDt = Number.isFinite(rawDt) ? rawDt : 0;
+    const clampedDt = Math.min(Math.max(safeDt, 0), this.maxFrameDt);
     this._elapsedSeconds += clampedDt;
     this._accumulator += clampedDt;
     this._frameCount += 1;
