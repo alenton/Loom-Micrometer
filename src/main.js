@@ -75,60 +75,41 @@ export function bootstrap() {
   const stateMachine = new StateMachine(GAME_STATES.TITLE);
 
   let currentLevelIndex = 0;
-  let currentLevel = LEVELS[0];
   let micrometers = [];
   let bridges = [];
   let warpThreads = [];
   let linkageSystem = new BridgeLinkageSystem([], []);
   const moveBudget = new MoveBudgetManager(12);
+  let goal = { x: 1045, y: 352, radius: 26 };
+  let marble = createMarble({ x: 180, y: 215, radius: 13 });
   let refundBannerTimer = 0;
 
-  const marble = createMarble({ x: 170, y: 210, radius: 13 });
-
-  const resetMarbleToStart = () => {
-    marble.x = currentLevel.marbleStart.x;
-    marble.y = currentLevel.marbleStart.y;
-    marble.radius = currentLevel.marbleStart.radius ?? 13;
-    marble.vx = 0;
-    marble.vy = 0;
-    marble.angle = 0;
-    marble.angularVelocity = 0;
-    marble.grounded = false;
-    marble.activeBridgeId = null;
-    marble.lastBridgeId = null;
-    marble.airTime = 0;
-    marble.fallen = false;
-    marble.severed = false;
+  const resetMarbleToSpawn = () => {
+    const level = LEVELS[currentLevelIndex];
+    marble = createMarble(level.marbleSpawn);
   };
-
-  let input;
 
   const loadLevel = (index) => {
     currentLevelIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
-    currentLevel = LEVELS[currentLevelIndex];
-
-    bridges = currentLevel.bridges.map((b) => new WeavingBridge(b));
-    micrometers = currentLevel.micrometers.map((m) => new MicrometerNode(m));
-    warpThreads = (currentLevel.warpThreads ?? []).map((w) => new WarpThread(w));
-
+    const level = LEVELS[currentLevelIndex];
+    micrometers = level.micrometers.map((cfg) => new MicrometerNode(cfg));
+    bridges = level.bridges.map((cfg) => new WeavingBridge(cfg));
+    warpThreads = level.warpThreads.map((cfg) => new WarpThread(cfg));
     linkageSystem = new BridgeLinkageSystem(micrometers, bridges);
     linkageSystem.syncTargets();
     for (const bridge of bridges) {
       bridge.snapToTarget();
     }
-
-    moveBudget.reset(currentLevel.moveBudget);
+    moveBudget.reset(level.moveBudget);
+    goal = { ...level.goal };
     refundBannerTimer = 0;
-    resetMarbleToStart();
-
-    if (input && micrometers.length > 0) {
-      input.setSelectedDial(micrometers[0].id);
+    resetMarbleToSpawn();
+    if (typeof input !== 'undefined') {
+      input.setSelectedDial(micrometers[0]?.id ?? null);
     }
   };
 
-  loadLevel(0);
-
-  input = new InputManager({
+  const input = new InputManager({
     canvas,
     logicalWidth: LOGICAL_WIDTH,
     logicalHeight: LOGICAL_HEIGHT,
@@ -160,6 +141,7 @@ export function bootstrap() {
     },
     onConfirm() {
       if (stateMachine.is(GAME_STATES.TITLE)) {
+        loadLevel(0);
         stateMachine.transition(GAME_STATES.CALIBRATING);
       } else if (stateMachine.is(GAME_STATES.LEVEL_WIN)) {
         if (currentLevelIndex + 1 < LEVELS.length) {
@@ -175,17 +157,18 @@ export function bootstrap() {
     },
     onStageClick(point) {
       if (stateMachine.is(GAME_STATES.TITLE)) {
+        loadLevel(0);
         stateMachine.transition(GAME_STATES.CALIBRATING);
         return;
       }
       if (stateMachine.is(GAME_STATES.CALIBRATING) && hud.hitTestLaunchButton(point.x, point.y)) {
-        resetMarbleToStart();
+        resetMarbleToSpawn();
         stateMachine.transition(GAME_STATES.SIMULATING_MARBLE);
       }
     },
     onReleaseMarble() {
       if (stateMachine.is(GAME_STATES.CALIBRATING)) {
-        resetMarbleToStart();
+        resetMarbleToSpawn();
         stateMachine.transition(GAME_STATES.SIMULATING_MARBLE);
       }
     },
@@ -197,15 +180,12 @@ export function bootstrap() {
     },
     onEscape() {
       if (!stateMachine.is(GAME_STATES.TITLE)) {
-        loadLevel(0);
         stateMachine.transition(GAME_STATES.TITLE);
       }
     },
   });
 
-  if (micrometers.length > 0) {
-    input.setSelectedDial(micrometers[0].id);
-  }
+  loadLevel(0);
 
   const gameLoop = new GameLoop({
     onFixedUpdate(fixedDt) {
@@ -229,7 +209,6 @@ export function bootstrap() {
             return;
           }
         }
-        const goal = currentLevel.goal;
         if (Math.hypot(marble.x - goal.x, marble.y - goal.y) <= marble.radius + goal.radius) {
           stateMachine.transition(GAME_STATES.LEVEL_WIN);
           return;
@@ -255,22 +234,20 @@ export function bootstrap() {
       for (const bridge of bridges) {
         renderer.drawWeavingBridge(ctx, bridge);
       }
-      for (const thread of warpThreads) {
-        thread.render(ctx);
-      }
-
       // Goal shuttle basket
-      const goal = currentLevel.goal;
       ctx.save();
       ctx.beginPath();
       ctx.arc(goal.x, goal.y, goal.radius, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(212, 168, 92, 0.16)';
+      ctx.fillStyle = 'rgba(218, 172, 92, 0.16)';
       ctx.fill();
-      ctx.strokeStyle = '#f5d287';
       ctx.lineWidth = 2;
+      ctx.strokeStyle = '#f5d287';
       ctx.stroke();
       ctx.restore();
 
+      for (const thread of warpThreads) {
+        thread.render(ctx);
+      }
       renderer.drawMarble(ctx, marble);
       for (const dial of micrometers) {
         dial.render(ctx, {
@@ -281,7 +258,7 @@ export function bootstrap() {
 
       hud.render(ctx, {
         state: stateMachine.currentState,
-        levelNumber: currentLevel.id,
+        levelNumber: currentLevelIndex + 1,
         totalLevels: LEVELS.length,
         movesRemaining: moveBudget.movesRemaining,
         refundStreak: moveBudget.streak,

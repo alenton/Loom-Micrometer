@@ -1,60 +1,60 @@
 /**
- * Handcrafted Level Definitions for G0940: Loom Micrometer.
- * Escalates smoothly from introductory two-node calibration to multi-axis
- * micrometer arrays with tangled warp thread hazards.
+ * Handcrafted Level Progression Data for G0940: Loom Micrometer.
+ * Levels escalate from introductory two-node calibration to multi-axis
+ * precision puzzles with tangled warp thread hazards.
  */
 
 export const LEVELS = [
   {
     id: 1,
     name: 'Two-Node Apprentice Loom',
-    difficulty: 'Introductory',
+    difficulty: 'Introductory — Very Easy',
     moveBudget: 12,
-    marbleStart: { x: 170, y: 210, radius: 13 },
-    goal: { x: 1090, y: 390, radius: 26 },
-    bridges: [
-      { id: 'l1-feed', cx: 255, cy: 260, length: 240, angleDeg: 14 },
-      {
-        id: 'l1-bridge-a',
-        cx: 530,
-        cy: 325,
-        length: 250,
-        angleDeg: 8,
-        elevationRange: [90, -90],
-      },
-      {
-        id: 'l1-bridge-b',
-        cx: 810,
-        cy: 365,
-        length: 250,
-        angleDeg: 6,
-        elevationRange: [90, -90],
-      },
-      { id: 'l1-landing', cx: 1030, cy: 400, length: 170, angleDeg: 4 },
-    ],
+    marbleSpawn: { x: 180, y: 215, radius: 13 },
+    goal: { x: 1045, y: 352, radius: 26 },
     micrometers: [
       {
-        id: 'l1-dial-a',
+        id: 'l1-d1',
         x: 340,
-        y: 560,
+        y: 555,
         radius: 58,
         initialValue: 4.5,
         targetValue: 5.0,
         label: 'ELEV A',
         axis: 'elevation',
-        bridgeId: 'l1-bridge-a',
+        bridgeId: 'l1-b1',
       },
       {
-        id: 'l1-dial-b',
-        x: 680,
-        y: 560,
+        id: 'l1-d2',
+        x: 780,
+        y: 555,
         radius: 58,
-        initialValue: 5.5,
+        initialValue: 5.6,
         targetValue: 5.0,
         label: 'ELEV B',
         axis: 'elevation',
-        bridgeId: 'l1-bridge-b',
+        bridgeId: 'l1-b2',
       },
+    ],
+    bridges: [
+      { id: 'l1-feed', cx: 240, cy: 255, length: 185, angleDeg: 10 },
+      {
+        id: 'l1-b1',
+        cx: 460,
+        cy: 295,
+        length: 245,
+        angleDeg: 8,
+        elevationRange: [90, -90],
+      },
+      {
+        id: 'l1-b2',
+        cx: 730,
+        cy: 330,
+        length: 245,
+        angleDeg: 8,
+        elevationRange: [90, -90],
+      },
+      { id: 'l1-land', cx: 970, cy: 365, length: 205, angleDeg: 6 },
     ],
     warpThreads: [],
   },
