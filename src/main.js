@@ -6,6 +6,7 @@
 
 import { GameLoop } from './engine/gameLoop.js';
 import { GAME_STATES, StateMachine } from './engine/stateMachine.js';
+import { BridgeLinkageSystem, WeavingBridge } from './entities/bridge.js';
 import { MicrometerNode } from './entities/micrometer.js';
 import { InputManager } from './input.js';
 import { createMarble, stepMarblePhysics } from './physics.js';
@@ -80,16 +81,21 @@ export function bootstrap() {
   });
 
   const bridges = [
-    { id: 'bridge-feed', x1: 210, y1: 260, x2: 530, y2: 330, thickness: 10 },
-    { id: 'bridge-adjustable', x1: 530, y1: 330, x2: 830, y2: 375, thickness: 10 },
-    { id: 'bridge-landing', x1: 865, y1: 380, x2: 1120, y2: 410, thickness: 10 },
+    new WeavingBridge({ id: 'bridge-feed', cx: 370, cy: 295, length: 325, angleDeg: 12 }),
+    new WeavingBridge({
+      id: 'bridge-adjustable',
+      cx: 680,
+      cy: 352,
+      length: 300,
+      angleDeg: 8,
+      elevationRange: [110, -110],
+    }),
+    new WeavingBridge({ id: 'bridge-landing', cx: 992, cy: 395, length: 255, angleDeg: 7 }),
   ];
 
-  const syncAdjustableBridge = () => {
-    const offset = (benchDial.value - 5.0) * -20;
-    bridges[1].y1 = 330 + offset;
-    bridges[1].y2 = 375 + offset;
-  };
+  const linkageSystem = new BridgeLinkageSystem([benchDial], bridges);
+  linkageSystem.syncTargets();
+  bridges[1].snapToTarget();
 
   const marble = createMarble({ x: 250, y: 230, radius: 13 });
   const resetBench = () => {
@@ -118,7 +124,7 @@ export function bootstrap() {
       }
       const res = benchDial.stepBy(deltaSteps);
       if (res.changed) {
-        syncAdjustableBridge();
+        linkageSystem.syncTargets();
       }
     },
     onConfirm() {
@@ -156,6 +162,7 @@ export function bootstrap() {
   const gameLoop = new GameLoop({
     onFixedUpdate(fixedDt) {
       input.update(fixedDt);
+      linkageSystem.update(fixedDt);
       stateMachine.update(fixedDt);
 
       if (stateMachine.is(GAME_STATES.SIMULATING_MARBLE)) {
@@ -177,6 +184,7 @@ export function bootstrap() {
         return;
       }
 
+      linkageSystem.drawLinkageFilaments(ctx);
       for (const bridge of bridges) {
         renderer.drawWeavingBridge(ctx, bridge);
       }
