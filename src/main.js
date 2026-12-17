@@ -10,6 +10,7 @@ import { BridgeLinkageSystem, WeavingBridge } from './entities/bridge.js';
 import { MicrometerNode } from './entities/micrometer.js';
 import { WarpThread } from './entities/warpThread.js';
 import { InputManager } from './input.js';
+import { LEVELS } from './levels/levelData.js';
 import { createMarble, stepMarblePhysics } from './physics.js';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, LoomRenderer } from './renderer.js';
 import { MoveBudgetManager } from './rules/moveBudget.js';
@@ -73,54 +74,21 @@ export function bootstrap() {
   const hud = new DiegeticHud(LOGICAL_WIDTH, LOGICAL_HEIGHT);
   const stateMachine = new StateMachine(GAME_STATES.TITLE);
 
-  const benchDial = new MicrometerNode({
-    id: 'bench-thimble-01',
-    x: 220,
-    y: 540,
-    radius: 62,
-    initialValue: 5.0,
-    targetValue: 5.5,
-    label: 'ELEV',
-    axis: 'elevation',
-    bridgeId: 'bridge-adjustable',
-  });
-
-  const warpThreads = [
-    new WarpThread({
-      id: 'warp-01',
-      x1: 680,
-      y1: 215,
-      x2: 680,
-      y2: 300,
-      swayAmplitude: 18,
-      swayFrequency: 2.2,
-    }),
-  ];
-
+  let currentLevelIndex = 0;
+  let currentLevel = LEVELS[0];
+  let micrometers = [];
+  let bridges = [];
+  let warpThreads = [];
+  let linkageSystem = new BridgeLinkageSystem([], []);
   const moveBudget = new MoveBudgetManager(12);
   let refundBannerTimer = 0;
 
-  const bridges = [
-    new WeavingBridge({ id: 'bridge-feed', cx: 370, cy: 295, length: 325, angleDeg: 12 }),
-    new WeavingBridge({
-      id: 'bridge-adjustable',
-      cx: 680,
-      cy: 352,
-      length: 300,
-      angleDeg: 8,
-      elevationRange: [110, -110],
-    }),
-    new WeavingBridge({ id: 'bridge-landing', cx: 992, cy: 395, length: 255, angleDeg: 7 }),
-  ];
+  const marble = createMarble({ x: 170, y: 210, radius: 13 });
 
-  const linkageSystem = new BridgeLinkageSystem([benchDial], bridges);
-  linkageSystem.syncTargets();
-  bridges[1].snapToTarget();
-
-  const marble = createMarble({ x: 250, y: 230, radius: 13 });
-  const resetBench = () => {
-    marble.x = 250;
-    marble.y = 230;
+  const resetMarbleToStart = () => {
+    marble.x = currentLevel.marbleStart.x;
+    marble.y = currentLevel.marbleStart.y;
+    marble.radius = currentLevel.marbleStart.radius ?? 13;
     marble.vx = 0;
     marble.vy = 0;
     marble.angle = 0;
@@ -133,29 +101,75 @@ export function bootstrap() {
     marble.severed = false;
   };
 
-  const input = new InputManager({
+  let input;
+
+  const loadLevel = (index) => {
+    currentLevelIndex = Math.max(0, Math.min(LEVELS.length - 1, index));
+    currentLevel = LEVELS[currentLevelIndex];
+
+    bridges = currentLevel.bridges.map((b) => new WeavingBridge(b));
+    micrometers = currentLevel.micrometers.map((m) => new MicrometerNode(m));
+    warpThreads = (currentLevel.warpThreads ?? []).map((w) => new WarpThread(w));
+
+    linkageSystem = new BridgeLinkageSystem(micrometers, bridges);
+    linkageSystem.syncTargets();
+    for (const bridge of bridges) {
+      bridge.snapToTarget();
+    }
+
+    moveBudget.reset(currentLevel.moveBudget);
+    refundBannerTimer = 0;
+    resetMarbleToStart();
+
+    if (input && micrometers.length > 0) {
+      input.setSelectedDial(micrometers[0].id);
+    }
+  };
+
+  loadLevel(0);
+
+  input = new InputManager({
     canvas,
     logicalWidth: LOGICAL_WIDTH,
     logicalHeight: LOGICAL_HEIGHT,
-    getDials: () => (stateMachine.is(GAME_STATES.CALIBRATING) ? [benchDial] : []),
+    getDials: () => (stateMachine.is(GAME_STATES.CALIBRATING) ? micrometers : []),
     onDialStep(dialId, deltaSteps) {
-      if (!stateMachine.is(GAME_STATES.CALIBRATING) || dialId !== benchDial.id) {
+      if (!stateMachine.is(GAME_STATES.CALIBRATING)) {
         return;
       }
-      if (!moveBudget.canSpendMove()) {
+      const dial = micrometers.find((m) => m.id === dialId);
+      if (!dial || !moveBudget.canSpendMove()) {
         return;
       }
-      const res = benchDial.stepBy(deltaSteps);
+      const res = dial.stepBy(deltaSteps);
       if (res.changed) {
-        const budgetResult = moveBudget.recordDialStep(benchDial, Math.abs(res.actualDelta));
+        const budgetResult = moveBudget.recordDialStep(dial, Math.abs(res.actualDelta));
         if (budgetResult.refunded) {
           refundBannerTimer = 1.6;
         }
         linkageSystem.syncTargets();
       }
     },
+    onCycleDial(direction) {
+      if (!stateMachine.is(GAME_STATES.CALIBRATING) || micrometers.length === 0) {
+        return;
+      }
+      const idx = micrometers.findIndex((m) => m.id === input.selectedDialId);
+      const nextIdx = (idx + direction + micrometers.length) % micrometers.length;
+      input.setSelectedDial(micrometers[nextIdx].id);
+    },
     onConfirm() {
       if (stateMachine.is(GAME_STATES.TITLE)) {
+        stateMachine.transition(GAME_STATES.CALIBRATING);
+      } else if (stateMachine.is(GAME_STATES.LEVEL_WIN)) {
+        if (currentLevelIndex + 1 < LEVELS.length) {
+          loadLevel(currentLevelIndex + 1);
+          stateMachine.transition(GAME_STATES.CALIBRATING);
+        } else {
+          stateMachine.transition(GAME_STATES.VICTORY);
+        }
+      } else if (stateMachine.is(GAME_STATES.VICTORY)) {
+        loadLevel(0);
         stateMachine.transition(GAME_STATES.CALIBRATING);
       }
     },
@@ -165,37 +179,33 @@ export function bootstrap() {
         return;
       }
       if (stateMachine.is(GAME_STATES.CALIBRATING) && hud.hitTestLaunchButton(point.x, point.y)) {
-        resetBench();
+        resetMarbleToStart();
         stateMachine.transition(GAME_STATES.SIMULATING_MARBLE);
       }
     },
     onReleaseMarble() {
       if (stateMachine.is(GAME_STATES.CALIBRATING)) {
-        resetBench();
+        resetMarbleToStart();
         stateMachine.transition(GAME_STATES.SIMULATING_MARBLE);
       }
     },
     onRestart() {
       if (!stateMachine.is(GAME_STATES.TITLE)) {
-        resetBench();
-        benchDial.reset();
-        moveBudget.reset();
-        for (const thread of warpThreads) thread.reset();
-        refundBannerTimer = 0;
-        linkageSystem.syncTargets();
-        bridges[1].snapToTarget();
+        loadLevel(stateMachine.is(GAME_STATES.VICTORY) ? 0 : currentLevelIndex);
         stateMachine.transition(GAME_STATES.CALIBRATING, null, { force: true });
       }
     },
     onEscape() {
       if (!stateMachine.is(GAME_STATES.TITLE)) {
-        resetBench();
+        loadLevel(0);
         stateMachine.transition(GAME_STATES.TITLE);
       }
     },
   });
 
-  input.setSelectedDial(benchDial.id);
+  if (micrometers.length > 0) {
+    input.setSelectedDial(micrometers[0].id);
+  }
 
   const gameLoop = new GameLoop({
     onFixedUpdate(fixedDt) {
@@ -218,6 +228,11 @@ export function bootstrap() {
             stateMachine.transition(GAME_STATES.LEVEL_FAIL, { reason: 'warp_thread' });
             return;
           }
+        }
+        const goal = currentLevel.goal;
+        if (Math.hypot(marble.x - goal.x, marble.y - goal.y) <= marble.radius + goal.radius) {
+          stateMachine.transition(GAME_STATES.LEVEL_WIN);
+          return;
         }
         if (result.fallen) {
           stateMachine.transition(GAME_STATES.LEVEL_FAIL, { reason: 'gap_fall' });
@@ -243,19 +258,34 @@ export function bootstrap() {
       for (const thread of warpThreads) {
         thread.render(ctx);
       }
+
+      // Goal shuttle basket
+      const goal = currentLevel.goal;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(goal.x, goal.y, goal.radius, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(212, 168, 92, 0.16)';
+      ctx.fill();
+      ctx.strokeStyle = '#f5d287';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+
       renderer.drawMarble(ctx, marble);
-      benchDial.render(ctx, {
-        hovered: input.hoveredDialId === benchDial.id,
-        selected: input.selectedDialId === benchDial.id,
-      });
+      for (const dial of micrometers) {
+        dial.render(ctx, {
+          hovered: input.hoveredDialId === dial.id,
+          selected: input.selectedDialId === dial.id,
+        });
+      }
 
       hud.render(ctx, {
         state: stateMachine.currentState,
-        levelNumber: 1,
-        totalLevels: 1,
+        levelNumber: currentLevel.id,
+        totalLevels: LEVELS.length,
         movesRemaining: moveBudget.movesRemaining,
         refundStreak: moveBudget.streak,
-        accuracyPercent: computeCalibrationAccuracy([benchDial]),
+        accuracyPercent: computeCalibrationAccuracy(micrometers),
         pointerX: input.pointer.x,
         pointerY: input.pointer.y,
         failReason: stateMachine.payload?.reason ?? null,
