@@ -39,13 +39,35 @@ export function computeGhostTrajectory(spawn, bridges, ticks = 90, sampleEvery =
   return points;
 }
 
+const MAX_SPARK_POOL = 96;
+const MAX_TRAIL_POOL = 48;
+
 /**
- * Manages spark bursts, marble silk dust trail, and micro-screen shake.
+ * Manages spark bursts, marble silk dust trail, and micro-screen shake
+ * using pre-allocated object pools for zero-GC updates.
  */
 export class EffectsManager {
   constructor() {
-    this.sparks = [];
-    this.trail = [];
+    this.sparks = Array.from({ length: MAX_SPARK_POOL }, () => ({
+      active: false,
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      life: 0,
+      maxLife: 0.7,
+      size: 2,
+    }));
+    this.trail = Array.from({ length: MAX_TRAIL_POOL }, () => ({
+      active: false,
+      x: 0,
+      y: 0,
+      life: 0,
+      maxLife: 0.42,
+      size: 4.5,
+    }));
+    this._sparkCursor = 0;
+    this._trailCursor = 0;
     this._shakeTimer = 0;
     this._shakeDuration = 0;
     this._shakeIntensity = 0;
@@ -60,17 +82,19 @@ export class EffectsManager {
    */
   emitSparkBurst(x, y, count = 18) {
     for (let i = 0; i < count; i += 1) {
+      const p = this.sparks[this._sparkCursor];
+      this._sparkCursor = (this._sparkCursor + 1) % MAX_SPARK_POOL;
+
       const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
       const speed = 75 + Math.random() * 145;
-      this.sparks.push({
-        x,
-        y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 30,
-        life: 0.45 + Math.random() * 0.25,
-        maxLife: 0.7,
-        size: 2 + Math.random() * 2.2,
-      });
+      p.active = true;
+      p.x = x;
+      p.y = y;
+      p.vx = Math.cos(angle) * speed;
+      p.vy = Math.sin(angle) * speed - 30;
+      p.life = 0.45 + Math.random() * 0.25;
+      p.maxLife = 0.7;
+      p.size = 2 + Math.random() * 2.2;
     }
   }
 
@@ -84,13 +108,15 @@ export class EffectsManager {
     this._trailAccum += dt;
     if (this._trailAccum < 0.025) return;
     this._trailAccum = 0;
-    this.trail.push({
-      x,
-      y,
-      life: 0.42,
-      maxLife: 0.42,
-      size: 4.5,
-    });
+
+    const t = this.trail[this._trailCursor];
+    this._trailCursor = (this._trailCursor + 1) % MAX_TRAIL_POOL;
+    t.active = true;
+    t.x = x;
+    t.y = y;
+    t.life = 0.42;
+    t.maxLife = 0.42;
+    t.size = 4.5;
   }
 
   /**
@@ -134,11 +160,12 @@ export class EffectsManager {
       }
     }
 
-    for (let i = this.sparks.length - 1; i >= 0; i -= 1) {
+    for (let i = 0; i < MAX_SPARK_POOL; i += 1) {
       const p = this.sparks[i];
+      if (!p.active) continue;
       p.life -= dt;
       if (p.life <= 0) {
-        this.sparks.splice(i, 1);
+        p.active = false;
         continue;
       }
       p.vy += 280 * dt;
@@ -146,11 +173,12 @@ export class EffectsManager {
       p.y += p.vy * dt;
     }
 
-    for (let i = this.trail.length - 1; i >= 0; i -= 1) {
+    for (let i = 0; i < MAX_TRAIL_POOL; i += 1) {
       const t = this.trail[i];
+      if (!t.active) continue;
       t.life -= dt;
       if (t.life <= 0) {
-        this.trail.splice(i, 1);
+        t.active = false;
       }
     }
   }
@@ -159,8 +187,8 @@ export class EffectsManager {
    * Clears all active particles and shake.
    */
   clear() {
-    this.sparks.length = 0;
-    this.trail.length = 0;
+    for (let i = 0; i < MAX_SPARK_POOL; i += 1) this.sparks[i].active = false;
+    for (let i = 0; i < MAX_TRAIL_POOL; i += 1) this.trail[i].active = false;
     this._shakeTimer = 0;
     this._shakeIntensity = 0;
   }
@@ -171,7 +199,9 @@ export class EffectsManager {
    */
   render(ctx) {
     ctx.save();
-    for (const t of this.trail) {
+    for (let i = 0; i < MAX_TRAIL_POOL; i += 1) {
+      const t = this.trail[i];
+      if (!t.active) continue;
       const alpha = Math.max(0, t.life / t.maxLife) * 0.45;
       ctx.fillStyle = `rgba(245, 210, 135, ${alpha})`;
       ctx.beginPath();
@@ -179,7 +209,9 @@ export class EffectsManager {
       ctx.fill();
     }
 
-    for (const p of this.sparks) {
+    for (let i = 0; i < MAX_SPARK_POOL; i += 1) {
+      const p = this.sparks[i];
+      if (!p.active) continue;
       const alpha = Math.max(0, p.life / p.maxLife);
       ctx.fillStyle = `rgba(255, 224, 130, ${alpha})`;
       ctx.beginPath();

@@ -20,6 +20,61 @@ export class LoomRenderer {
   constructor(width = LOGICAL_WIDTH, height = LOGICAL_HEIGHT) {
     this.width = width;
     this.height = height;
+    this._staticBackdropCache = null;
+  }
+
+  /**
+   * Pre-renders the static mahogany/indigo void and engraved brass vernier frame
+   * onto an offscreen canvas for zero-allocation per-frame blitting.
+   * @returns {HTMLCanvasElement | null}
+   */
+  _getStaticBackdrop() {
+    if (this._staticBackdropCache) {
+      return this._staticBackdropCache;
+    }
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+      return null;
+    }
+
+    const offscreen = document.createElement('canvas');
+    offscreen.width = this.width;
+    offscreen.height = this.height;
+    const octx = offscreen.getContext('2d');
+    if (!octx) return null;
+
+    const bg = octx.createRadialGradient(
+      this.width * 0.5,
+      this.height * 0.36,
+      48,
+      this.width * 0.5,
+      this.height * 0.5,
+      this.width * 0.78
+    );
+    bg.addColorStop(0, '#2a1c15');
+    bg.addColorStop(0.45, '#171219');
+    bg.addColorStop(1, '#090706');
+    octx.fillStyle = bg;
+    octx.fillRect(0, 0, this.width, this.height);
+
+    octx.strokeStyle = 'rgba(184, 138, 68, 0.42)';
+    octx.lineWidth = 1.5;
+    octx.strokeRect(20, 20, this.width - 40, this.height - 40);
+
+    octx.strokeStyle = 'rgba(226, 185, 111, 0.34)';
+    octx.lineWidth = 1;
+    for (let x = 64; x <= this.width - 64; x += 16) {
+      const isMajor = (x - 64) % 64 === 0;
+      const tickLen = isMajor ? 11 : 5;
+      octx.beginPath();
+      octx.moveTo(x + 0.5, 20);
+      octx.lineTo(x + 0.5, 20 + tickLen);
+      octx.moveTo(x + 0.5, this.height - 20);
+      octx.lineTo(x + 0.5, this.height - 20 - tickLen);
+      octx.stroke();
+    }
+
+    this._staticBackdropCache = offscreen;
+    return offscreen;
   }
 
   /**
@@ -33,20 +88,25 @@ export class LoomRenderer {
     const px = ((env.pointerX ?? this.width * 0.5) - this.width * 0.5) / (this.width * 0.5);
     const py = ((env.pointerY ?? this.height * 0.5) - this.height * 0.5) / (this.height * 0.5);
 
-    // 1. Deep mahogany & indigo loft void
-    const bg = ctx.createRadialGradient(
-      this.width * 0.5,
-      this.height * 0.36,
-      48,
-      this.width * 0.5,
-      this.height * 0.5,
-      this.width * 0.78
-    );
-    bg.addColorStop(0, '#2a1c15');
-    bg.addColorStop(0.45, '#171219');
-    bg.addColorStop(1, '#090706');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, this.width, this.height);
+    // 1. Blit cached static mahogany/indigo backdrop + brass frame
+    const cached = this._getStaticBackdrop();
+    if (cached) {
+      ctx.drawImage(cached, 0, 0, this.width, this.height);
+    } else {
+      const bg = ctx.createRadialGradient(
+        this.width * 0.5,
+        this.height * 0.36,
+        48,
+        this.width * 0.5,
+        this.height * 0.5,
+        this.width * 0.78
+      );
+      bg.addColorStop(0, '#2a1c15');
+      bg.addColorStop(0.45, '#171219');
+      bg.addColorStop(1, '#090706');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, this.width, this.height);
+    }
 
     // 2. Far parallax woven tapestry threads
     this._drawParallaxWeave(ctx, elapsed, px * 6, py * 4, 48, 0.045, 'rgba(184, 138, 68, 0.08)');
