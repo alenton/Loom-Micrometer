@@ -46,6 +46,9 @@ export class WeavingBridge {
     this.elevationRange = config.elevationRange ?? [100, -100];
     this.tiltRangeDeg = config.tiltRangeDeg ?? [-22, 22];
     this.extensionRange = config.extensionRange ?? [-60, 80];
+    this.isReboundPad = Boolean(config.isReboundPad);
+    this.reboundVy = config.reboundVy ?? null;
+    this.reboundVx = config.reboundVx ?? null;
 
     this.cx = this.baseCx;
     this.cy = this.baseCy;

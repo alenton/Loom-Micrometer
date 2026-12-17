@@ -359,6 +359,16 @@ export function stepMarblePhysics(marble, bridges, dt, config = {}) {
 
         // Upward-supporting surface counts as grounded rolling deck
         if (ny < -0.25) {
+          const sourceBridge = bridges.find((b) => b.id === fresh.bridgeId);
+          if (sourceBridge?.isReboundPad && typeof sourceBridge.reboundVy === 'number') {
+            marble.vy = sourceBridge.reboundVy;
+            if (typeof sourceBridge.reboundVx === 'number') {
+              marble.vx = sourceBridge.reboundVx;
+            }
+            groundedThisStep = false;
+            continue;
+          }
+
           groundedThisStep = true;
           activeBridgeId = fresh.bridgeId;
 

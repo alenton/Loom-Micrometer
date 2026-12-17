@@ -106,12 +106,12 @@ export class LoomRenderer {
     ctx.lineWidth = 1.4;
     ctx.strokeRect(-geom.length * 0.5, -geom.halfThickness, geom.length, geom.thickness);
 
-    // Top glowing silk track filament
+    // Top glowing silk track filament (crimson-gold for rebound pads)
     ctx.beginPath();
     ctx.moveTo(-geom.length * 0.5 + 5, -geom.halfThickness + 2);
     ctx.lineTo(geom.length * 0.5 - 5, -geom.halfThickness + 2);
-    ctx.strokeStyle = 'rgba(248, 228, 178, 0.78)';
-    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = bridge.isReboundPad ? '#ff8b7b' : 'rgba(248, 228, 178, 0.78)';
+    ctx.lineWidth = bridge.isReboundPad ? 2.4 : 1.3;
     ctx.stroke();
 
     // Brass end-cap rivets
