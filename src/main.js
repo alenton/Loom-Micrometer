@@ -312,6 +312,7 @@ export function bootstrap() {
         refundBannerTimer,
         unlockedLevel: saveSystem.data.unlockedLevel,
         starsByLevel: saveSystem.data.starsByLevel,
+        micrometers,
       });
     },
   });

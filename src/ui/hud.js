@@ -107,6 +107,9 @@ export class DiegeticHud {
     this._drawTopBar(ctx, data);
     this._drawLevelSelector(ctx, data);
     this._drawLaunchButton(ctx, data);
+    if (data.state === GAME_STATES.CALIBRATING && data.levelNumber <= 2) {
+      this._drawOnboardingCallouts(ctx, data.levelNumber, data.micrometers ?? []);
+    }
 
     if (data.state === GAME_STATES.LEVEL_WIN) {
       this._drawModal(ctx, {
@@ -179,6 +182,52 @@ export class DiegeticHud {
   }
 
   /**
+   * Draws subtle non-intrusive onboarding tooltips on Levels 1 and 2.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} levelNumber
+   * @param {Array<{ x: number, y: number, radius: number, targetValue?: number | null }>} micrometers
+   */
+  _drawOnboardingCallouts(ctx, levelNumber, micrometers) {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '600 11px Consolas, "Courier New", monospace';
+
+    const drawPill = (x, y, text) => {
+      const w = Math.max(180, text.length * 7.2 + 20);
+      const h = 24;
+      ctx.fillStyle = 'rgba(20, 14, 11, 0.84)';
+      ctx.strokeStyle = 'rgba(212, 168, 92, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.fillRect(x - w * 0.5, y - h * 0.5, w, h);
+      ctx.strokeRect(x - w * 0.5, y - h * 0.5, w, h);
+      ctx.fillStyle = 'rgba(245, 224, 172, 0.9)';
+      ctx.fillText(text, x, y);
+    };
+
+    if (levelNumber === 1) {
+      if (micrometers[0]) {
+        drawPill(micrometers[0].x, micrometers[0].y - micrometers[0].radius - 26, 'DRAG, WHEEL, OR A/D TO DIAL');
+      }
+      if (micrometers[1]) {
+        drawPill(
+          micrometers[1].x,
+          micrometers[1].y - micrometers[1].radius - 26,
+          `TARGET ${micrometers[1].targetValue?.toFixed(1) ?? '5.0'} = +1 REFUND`
+        );
+      }
+      drawPill(215, 112, 'CONSERVE MOVES: EXACT MATCHES REFUND +1');
+    } else if (levelNumber === 2) {
+      if (micrometers[1]) {
+        drawPill(micrometers[1].x, micrometers[1].y - micrometers[1].radius - 26, '2:1 COUPLED: SHIFTS BRIDGE A TILT');
+      }
+      drawPill(215, 112, 'CALIBRATE IN ORDER TO SAVE MOVES');
+    }
+
+    ctx.restore();
+  }
+
+  /**
    * Draws the compact top-bar level selector (Levels 1-7) with star ratings.
    * @param {CanvasRenderingContext2D} ctx
    * @param {object} data
@@ -227,6 +276,52 @@ export class DiegeticHud {
   }
 
   /**
+   * Draws subtle non-intrusive onboarding tooltips on Levels 1 and 2.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} levelNumber
+   * @param {Array<{ x: number, y: number, radius: number, targetValue?: number | null }>} micrometers
+   */
+  _drawOnboardingCallouts(ctx, levelNumber, micrometers) {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '600 11px Consolas, "Courier New", monospace';
+
+    const drawPill = (x, y, text) => {
+      const w = Math.max(180, text.length * 7.2 + 20);
+      const h = 24;
+      ctx.fillStyle = 'rgba(20, 14, 11, 0.84)';
+      ctx.strokeStyle = 'rgba(212, 168, 92, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.fillRect(x - w * 0.5, y - h * 0.5, w, h);
+      ctx.strokeRect(x - w * 0.5, y - h * 0.5, w, h);
+      ctx.fillStyle = 'rgba(245, 224, 172, 0.9)';
+      ctx.fillText(text, x, y);
+    };
+
+    if (levelNumber === 1) {
+      if (micrometers[0]) {
+        drawPill(micrometers[0].x, micrometers[0].y - micrometers[0].radius - 26, 'DRAG, WHEEL, OR A/D TO DIAL');
+      }
+      if (micrometers[1]) {
+        drawPill(
+          micrometers[1].x,
+          micrometers[1].y - micrometers[1].radius - 26,
+          `TARGET ${micrometers[1].targetValue?.toFixed(1) ?? '5.0'} = +1 REFUND`
+        );
+      }
+      drawPill(215, 112, 'CONSERVE MOVES: EXACT MATCHES REFUND +1');
+    } else if (levelNumber === 2) {
+      if (micrometers[1]) {
+        drawPill(micrometers[1].x, micrometers[1].y - micrometers[1].radius - 26, '2:1 COUPLED: SHIFTS BRIDGE A TILT');
+      }
+      drawPill(215, 112, 'CALIBRATE IN ORDER TO SAVE MOVES');
+    }
+
+    ctx.restore();
+  }
+
+  /**
    * @param {CanvasRenderingContext2D} ctx
    * @param {object} data
    */
@@ -251,6 +346,52 @@ export class DiegeticHud {
     ctx.fillStyle = isCalibrating ? '#f8e6be' : 'rgba(239, 228, 204, 0.45)';
     ctx.font = '700 13px Consolas, "Courier New", monospace';
     ctx.fillText('LAUNCH MARBLE', r.x + r.width * 0.5, r.y + r.height * 0.5);
+    ctx.restore();
+  }
+
+  /**
+   * Draws subtle non-intrusive onboarding tooltips on Levels 1 and 2.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} levelNumber
+   * @param {Array<{ x: number, y: number, radius: number, targetValue?: number | null }>} micrometers
+   */
+  _drawOnboardingCallouts(ctx, levelNumber, micrometers) {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '600 11px Consolas, "Courier New", monospace';
+
+    const drawPill = (x, y, text) => {
+      const w = Math.max(180, text.length * 7.2 + 20);
+      const h = 24;
+      ctx.fillStyle = 'rgba(20, 14, 11, 0.84)';
+      ctx.strokeStyle = 'rgba(212, 168, 92, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.fillRect(x - w * 0.5, y - h * 0.5, w, h);
+      ctx.strokeRect(x - w * 0.5, y - h * 0.5, w, h);
+      ctx.fillStyle = 'rgba(245, 224, 172, 0.9)';
+      ctx.fillText(text, x, y);
+    };
+
+    if (levelNumber === 1) {
+      if (micrometers[0]) {
+        drawPill(micrometers[0].x, micrometers[0].y - micrometers[0].radius - 26, 'DRAG, WHEEL, OR A/D TO DIAL');
+      }
+      if (micrometers[1]) {
+        drawPill(
+          micrometers[1].x,
+          micrometers[1].y - micrometers[1].radius - 26,
+          `TARGET ${micrometers[1].targetValue?.toFixed(1) ?? '5.0'} = +1 REFUND`
+        );
+      }
+      drawPill(215, 112, 'CONSERVE MOVES: EXACT MATCHES REFUND +1');
+    } else if (levelNumber === 2) {
+      if (micrometers[1]) {
+        drawPill(micrometers[1].x, micrometers[1].y - micrometers[1].radius - 26, '2:1 COUPLED: SHIFTS BRIDGE A TILT');
+      }
+      drawPill(215, 112, 'CALIBRATE IN ORDER TO SAVE MOVES');
+    }
+
     ctx.restore();
   }
 
@@ -297,6 +438,52 @@ export class DiegeticHud {
       ctx.fillStyle = stars > 0 ? '#f5d287' : 'rgba(239, 228, 204, 0.22)';
       ctx.font = '10px Consolas, "Courier New", monospace';
       ctx.fillText(stars > 0 ? `${stars}★` : '•', px + pillWidth * 0.5, oy + 35);
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Draws subtle non-intrusive onboarding tooltips on Levels 1 and 2.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} levelNumber
+   * @param {Array<{ x: number, y: number, radius: number, targetValue?: number | null }>} micrometers
+   */
+  _drawOnboardingCallouts(ctx, levelNumber, micrometers) {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '600 11px Consolas, "Courier New", monospace';
+
+    const drawPill = (x, y, text) => {
+      const w = Math.max(180, text.length * 7.2 + 20);
+      const h = 24;
+      ctx.fillStyle = 'rgba(20, 14, 11, 0.84)';
+      ctx.strokeStyle = 'rgba(212, 168, 92, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.fillRect(x - w * 0.5, y - h * 0.5, w, h);
+      ctx.strokeRect(x - w * 0.5, y - h * 0.5, w, h);
+      ctx.fillStyle = 'rgba(245, 224, 172, 0.9)';
+      ctx.fillText(text, x, y);
+    };
+
+    if (levelNumber === 1) {
+      if (micrometers[0]) {
+        drawPill(micrometers[0].x, micrometers[0].y - micrometers[0].radius - 26, 'DRAG, WHEEL, OR A/D TO DIAL');
+      }
+      if (micrometers[1]) {
+        drawPill(
+          micrometers[1].x,
+          micrometers[1].y - micrometers[1].radius - 26,
+          `TARGET ${micrometers[1].targetValue?.toFixed(1) ?? '5.0'} = +1 REFUND`
+        );
+      }
+      drawPill(215, 112, 'CONSERVE MOVES: EXACT MATCHES REFUND +1');
+    } else if (levelNumber === 2) {
+      if (micrometers[1]) {
+        drawPill(micrometers[1].x, micrometers[1].y - micrometers[1].radius - 26, '2:1 COUPLED: SHIFTS BRIDGE A TILT');
+      }
+      drawPill(215, 112, 'CALIBRATE IN ORDER TO SAVE MOVES');
     }
 
     ctx.restore();
@@ -340,6 +527,52 @@ export class DiegeticHud {
   }
 
   /**
+   * Draws subtle non-intrusive onboarding tooltips on Levels 1 and 2.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} levelNumber
+   * @param {Array<{ x: number, y: number, radius: number, targetValue?: number | null }>} micrometers
+   */
+  _drawOnboardingCallouts(ctx, levelNumber, micrometers) {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '600 11px Consolas, "Courier New", monospace';
+
+    const drawPill = (x, y, text) => {
+      const w = Math.max(180, text.length * 7.2 + 20);
+      const h = 24;
+      ctx.fillStyle = 'rgba(20, 14, 11, 0.84)';
+      ctx.strokeStyle = 'rgba(212, 168, 92, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.fillRect(x - w * 0.5, y - h * 0.5, w, h);
+      ctx.strokeRect(x - w * 0.5, y - h * 0.5, w, h);
+      ctx.fillStyle = 'rgba(245, 224, 172, 0.9)';
+      ctx.fillText(text, x, y);
+    };
+
+    if (levelNumber === 1) {
+      if (micrometers[0]) {
+        drawPill(micrometers[0].x, micrometers[0].y - micrometers[0].radius - 26, 'DRAG, WHEEL, OR A/D TO DIAL');
+      }
+      if (micrometers[1]) {
+        drawPill(
+          micrometers[1].x,
+          micrometers[1].y - micrometers[1].radius - 26,
+          `TARGET ${micrometers[1].targetValue?.toFixed(1) ?? '5.0'} = +1 REFUND`
+        );
+      }
+      drawPill(215, 112, 'CONSERVE MOVES: EXACT MATCHES REFUND +1');
+    } else if (levelNumber === 2) {
+      if (micrometers[1]) {
+        drawPill(micrometers[1].x, micrometers[1].y - micrometers[1].radius - 26, '2:1 COUPLED: SHIFTS BRIDGE A TILT');
+      }
+      drawPill(215, 112, 'CALIBRATE IN ORDER TO SAVE MOVES');
+    }
+
+    ctx.restore();
+  }
+
+  /**
    * Draws the compact top-bar level selector (Levels 1-7) with star ratings.
    * @param {CanvasRenderingContext2D} ctx
    * @param {object} data
@@ -382,6 +615,52 @@ export class DiegeticHud {
       ctx.fillStyle = stars > 0 ? '#f5d287' : 'rgba(239, 228, 204, 0.22)';
       ctx.font = '10px Consolas, "Courier New", monospace';
       ctx.fillText(stars > 0 ? `${stars}★` : '•', px + pillWidth * 0.5, oy + 35);
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Draws subtle non-intrusive onboarding tooltips on Levels 1 and 2.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} levelNumber
+   * @param {Array<{ x: number, y: number, radius: number, targetValue?: number | null }>} micrometers
+   */
+  _drawOnboardingCallouts(ctx, levelNumber, micrometers) {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '600 11px Consolas, "Courier New", monospace';
+
+    const drawPill = (x, y, text) => {
+      const w = Math.max(180, text.length * 7.2 + 20);
+      const h = 24;
+      ctx.fillStyle = 'rgba(20, 14, 11, 0.84)';
+      ctx.strokeStyle = 'rgba(212, 168, 92, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.fillRect(x - w * 0.5, y - h * 0.5, w, h);
+      ctx.strokeRect(x - w * 0.5, y - h * 0.5, w, h);
+      ctx.fillStyle = 'rgba(245, 224, 172, 0.9)';
+      ctx.fillText(text, x, y);
+    };
+
+    if (levelNumber === 1) {
+      if (micrometers[0]) {
+        drawPill(micrometers[0].x, micrometers[0].y - micrometers[0].radius - 26, 'DRAG, WHEEL, OR A/D TO DIAL');
+      }
+      if (micrometers[1]) {
+        drawPill(
+          micrometers[1].x,
+          micrometers[1].y - micrometers[1].radius - 26,
+          `TARGET ${micrometers[1].targetValue?.toFixed(1) ?? '5.0'} = +1 REFUND`
+        );
+      }
+      drawPill(215, 112, 'CONSERVE MOVES: EXACT MATCHES REFUND +1');
+    } else if (levelNumber === 2) {
+      if (micrometers[1]) {
+        drawPill(micrometers[1].x, micrometers[1].y - micrometers[1].radius - 26, '2:1 COUPLED: SHIFTS BRIDGE A TILT');
+      }
+      drawPill(215, 112, 'CALIBRATE IN ORDER TO SAVE MOVES');
     }
 
     ctx.restore();
