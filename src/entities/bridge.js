@@ -49,6 +49,10 @@ export class WeavingBridge {
     this.isReboundPad = Boolean(config.isReboundPad);
     this.reboundVy = config.reboundVy ?? null;
     this.reboundVx = config.reboundVx ?? null;
+    this.driftAmplitudeX = config.driftAmplitudeX ?? 0;
+    this.driftFrequency = config.driftFrequency ?? 0;
+    this.driftPhase = config.driftPhase ?? 0;
+    this._elapsed = 0;
 
     this.cx = this.baseCx;
     this.cy = this.baseCy;
@@ -105,8 +109,13 @@ export class WeavingBridge {
    */
   update(dt, smoothSpeed = DEFAULT_SMOOTH_SPEED) {
     if (dt <= 0) return;
+    this._elapsed += dt;
+    const driftX =
+      this.driftAmplitudeX !== 0
+        ? Math.sin(this._elapsed * this.driftFrequency + this.driftPhase) * this.driftAmplitudeX
+        : 0;
     const alpha = 1 - Math.exp(-smoothSpeed * dt);
-    this.cx = lerp(this.cx, this._targetCx, alpha);
+    this.cx = lerp(this.cx, this._targetCx + driftX, alpha);
     this.cy = lerp(this.cy, this._targetCy, alpha);
     this.length = lerp(this.length, this._targetLength, alpha);
     this.angleRad = lerp(this.angleRad, this._targetAngleRad, alpha);
