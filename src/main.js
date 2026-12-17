@@ -148,10 +148,21 @@ export function bootstrap() {
       const nextIdx = (idx + direction + micrometers.length) % micrometers.length;
       input.setSelectedDial(micrometers[nextIdx].id);
     },
+    onSelectDialIndex(index) {
+      if (!stateMachine.is(GAME_STATES.CALIBRATING)) {
+        return;
+      }
+      if (index >= 0 && index < micrometers.length) {
+        input.setSelectedDial(micrometers[index].id);
+      }
+    },
     onConfirm() {
       if (stateMachine.is(GAME_STATES.TITLE)) {
         loadLevel(0);
         stateMachine.transition(GAME_STATES.CALIBRATING);
+      } else if (stateMachine.is(GAME_STATES.CALIBRATING)) {
+        resetMarbleToSpawn();
+        stateMachine.transition(GAME_STATES.SIMULATING_MARBLE);
       } else if (stateMachine.is(GAME_STATES.LEVEL_WIN)) {
         if (currentLevelIndex + 1 < LEVELS.length) {
           loadLevel(currentLevelIndex + 1);

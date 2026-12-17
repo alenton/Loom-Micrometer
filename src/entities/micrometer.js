@@ -194,6 +194,18 @@ export class MicrometerNode {
     ctx.strokeStyle = isHovered ? '#f7d894' : '#b88a44';
     ctx.stroke();
 
+    // Accessibility focus ring when selected via keyboard/pointer
+    if (isSelected) {
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 11, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(248, 216, 142, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Engraved vernier drum ticks (50 subdivisions)
     for (let i = 0; i < 50; i += 1) {
       const a = (i / 50) * Math.PI * 2;

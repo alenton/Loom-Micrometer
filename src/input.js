@@ -58,6 +58,7 @@ export class InputManager {
       onDialSelect: config.onDialSelect ?? (() => {}),
       onDialStep: config.onDialStep ?? (() => {}),
       onCycleDial: config.onCycleDial ?? (() => {}),
+      onSelectDialIndex: config.onSelectDialIndex ?? (() => {}),
       onReleaseMarble: config.onReleaseMarble ?? (() => {}),
       onRestart: config.onRestart ?? (() => {}),
       onConfirm: config.onConfirm ?? (() => {}),
@@ -355,8 +356,22 @@ export class InputManager {
       return;
     }
 
+    if (code >= 'Digit1' && code <= 'Digit5') {
+      event.preventDefault();
+      if (!event.repeat) {
+        this.callbacks.onSelectDialIndex(Number(code.slice(5)) - 1);
+      }
+      return;
+    }
+
     if (code === 'KeyA' || code === 'ArrowLeft') {
       event.preventDefault();
+      if (event.shiftKey) {
+        if (!event.repeat && this.selectedDialId) {
+          this.callbacks.onDialStep(this.selectedDialId, -1, 'keyboard');
+        }
+        return;
+      }
       this._pressedCodes.add(code);
       this._updateHeldDirection(-1, !event.repeat);
       return;
@@ -364,6 +379,12 @@ export class InputManager {
 
     if (code === 'KeyD' || code === 'ArrowRight') {
       event.preventDefault();
+      if (event.shiftKey) {
+        if (!event.repeat && this.selectedDialId) {
+          this.callbacks.onDialStep(this.selectedDialId, 1, 'keyboard');
+        }
+        return;
+      }
       this._pressedCodes.add(code);
       this._updateHeldDirection(1, !event.repeat);
     }
