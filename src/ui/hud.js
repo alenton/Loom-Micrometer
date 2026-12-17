@@ -1,0 +1,217 @@
+/**
+ * Diegetic Brass HUD & Win/Fail Overlays for G0940: Loom Micrometer.
+ * Renders Level #, Moves Remaining, Refund Streak, Calibration Accuracy %,
+ * a clickable LAUNCH MARBLE button, and instant R restart modals.
+ */
+
+import { GAME_STATES } from '../engine/stateMachine.js';
+
+export const LAUNCH_BUTTON_RECT = Object.freeze({
+  x: 1044,
+  y: 40,
+  width: 196,
+  height: 48,
+});
+
+/**
+ * Computes overall calibration accuracy percentage [0, 100] across micrometers.
+ * @param {Array<{ value: number, targetValue?: number | null }>} micrometers
+ * @returns {number}
+ */
+export function computeCalibrationAccuracy(micrometers) {
+  const targeted = micrometers.filter((m) => typeof m.targetValue === 'number');
+  if (targeted.length === 0) {
+    return 100;
+  }
+
+  let totalScore = 0;
+  for (const dial of targeted) {
+    const diff = Math.abs(dial.value - dial.targetValue);
+    // 0.0 mm diff = 100%, 2.0+ mm diff = 0%
+    const score = Math.max(0, 1 - diff / 2.0);
+    totalScore += score;
+  }
+
+  return Math.round((totalScore / targeted.length) * 100);
+}
+
+/**
+ * Diegetic HUD and modal overlay renderer + button hit-tester.
+ */
+export class DiegeticHud {
+  /**
+   * @param {number} [width=1280]
+   * @param {number} [height=720]
+   */
+  constructor(width = 1280, height = 720) {
+    this.width = width;
+    this.height = height;
+    this.launchRect = { ...LAUNCH_BUTTON_RECT };
+  }
+
+  /**
+   * Checks whether logical point `(x, y)` is inside the LAUNCH MARBLE button.
+   * @param {number} x
+   * @param {number} y
+   * @returns {boolean}
+   */
+  hitTestLaunchButton(x, y) {
+    const r = this.launchRect;
+    return x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height;
+  }
+
+  /**
+   * Renders the top diegetic brass HUD bar and any active state modal.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {{
+   *   state: string,
+   *   levelNumber: number,
+   *   totalLevels: number,
+   *   movesRemaining: number,
+   *   refundStreak: number,
+   *   accuracyPercent: number,
+   *   pointerX: number,
+   *   pointerY: number,
+   *   failReason?: string | null,
+   *   refundBannerTimer?: number,
+   * }} data
+   */
+  render(ctx, data) {
+    this._drawTopBar(ctx, data);
+    this._drawLaunchButton(ctx, data);
+
+    if (data.state === GAME_STATES.LEVEL_WIN) {
+      this._drawModal(ctx, {
+        title: 'WEFT CALIBRATED',
+        subtitle: `LEVEL ${String(data.levelNumber).padStart(2, '0')} COMPLETE  •  ACCURACY ${data.accuracyPercent}%`,
+        hint: 'PRESS ENTER FOR NEXT LEVEL  •  PRESS R TO REPLAY',
+        accent: '#e2b96f',
+      });
+    } else if (data.state === GAME_STATES.LEVEL_FAIL) {
+      const reasonText =
+        data.failReason === 'warp_thread'
+          ? 'TANGLED WARP THREAD SEVERED THE RUN'
+          : 'MARBLE FELL INTO UNBRIDGED GAP';
+      this._drawModal(ctx, {
+        title: 'CALIBRATION FAILED',
+        subtitle: reasonText,
+        hint: 'PRESS R FOR INSTANT RESTART',
+        accent: '#e85a4f',
+      });
+    } else if (data.state === GAME_STATES.VICTORY) {
+      this._drawModal(ctx, {
+        title: 'MASTER TAPESTRY COMPLETE',
+        subtitle: `ALL ${data.totalLevels} LOOM INSTRUMENTS CALIBRATED`,
+        hint: 'PRESS ENTER OR R TO BEGIN NEW RUN',
+        accent: '#f5d287',
+      });
+    }
+  }
+
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {object} data
+   */
+  _drawTopBar(ctx, data) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(20, 14, 11, 0.9)';
+    ctx.strokeStyle = 'rgba(184, 138, 68, 0.55)';
+    ctx.lineWidth = 1.25;
+    ctx.fillRect(40, 40, 740, 48);
+    ctx.strokeRect(40, 40, 740, 48);
+
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+
+    // Level #
+    ctx.fillStyle = '#d4a85c';
+    ctx.font = '700 13px Consolas, "Courier New", monospace';
+    ctx.fillText(`LVL ${String(data.levelNumber).padStart(2, '0')}/${String(data.totalLevels).padStart(2, '0')}`, 58, 64);
+
+    // Moves Remaining
+    const lowMoves = data.movesRemaining <= 3;
+    ctx.fillStyle = lowMoves ? '#ff8b7b' : '#f3e7cf';
+    ctx.font = '600 13px Consolas, "Courier New", monospace';
+    ctx.fillText(`MOVES: ${data.movesRemaining}`, 190, 64);
+
+    // Refund Streak
+    ctx.fillStyle = data.refundStreak > 0 ? '#f5d287' : 'rgba(239, 228, 204, 0.65)';
+    ctx.fillText(`STREAK: ${data.refundStreak}x`, 335, 64);
+
+    // Calibration Accuracy %
+    ctx.fillStyle = data.accuracyPercent >= 95 ? '#8fe3a1' : '#f3e7cf';
+    ctx.fillText(`ACCURACY: ${data.accuracyPercent}%`, 485, 64);
+
+    if ((data.refundBannerTimer ?? 0) > 0) {
+      ctx.fillStyle = '#f5d287';
+      ctx.fillText('+1 REFUND', 655, 64);
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {object} data
+   */
+  _drawLaunchButton(ctx, data) {
+    const r = this.launchRect;
+    const isCalibrating = data.state === GAME_STATES.CALIBRATING;
+    const isHovered = isCalibrating && this.hitTestLaunchButton(data.pointerX, data.pointerY);
+
+    ctx.save();
+    ctx.fillStyle = isCalibrating
+      ? isHovered
+        ? '#7a4b22'
+        : '#543115'
+      : 'rgba(28, 20, 15, 0.72)';
+    ctx.strokeStyle = isHovered ? '#f7d894' : '#b88a44';
+    ctx.lineWidth = isHovered ? 2 : 1.4;
+    ctx.fillRect(r.x, r.y, r.width, r.height);
+    ctx.strokeRect(r.x, r.y, r.width, r.height);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = isCalibrating ? '#f8e6be' : 'rgba(239, 228, 204, 0.45)';
+    ctx.font = '700 13px Consolas, "Courier New", monospace';
+    ctx.fillText('LAUNCH MARBLE', r.x + r.width * 0.5, r.y + r.height * 0.5);
+    ctx.restore();
+  }
+
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {{ title: string, subtitle: string, hint: string, accent: string }} modal
+   */
+  _drawModal(ctx, modal) {
+    const mw = 560;
+    const mh = 190;
+    const mx = (this.width - mw) * 0.5;
+    const my = (this.height - mh) * 0.5;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(10, 7, 6, 0.68)';
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    ctx.fillStyle = 'rgba(24, 16, 12, 0.96)';
+    ctx.strokeStyle = modal.accent;
+    ctx.lineWidth = 2;
+    ctx.fillRect(mx, my, mw, mh);
+    ctx.strokeRect(mx, my, mw, mh);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.fillStyle = modal.accent;
+    ctx.font = '700 26px Georgia, "Palatino Linotype", serif';
+    ctx.fillText(modal.title, this.width * 0.5, my + 56);
+
+    ctx.fillStyle = '#f3e7cf';
+    ctx.font = '600 13px Consolas, "Courier New", monospace';
+    ctx.fillText(modal.subtitle, this.width * 0.5, my + 102);
+
+    ctx.fillStyle = 'rgba(239, 228, 204, 0.72)';
+    ctx.font = '12px Consolas, "Courier New", monospace';
+    ctx.fillText(modal.hint, this.width * 0.5, my + 144);
+    ctx.restore();
+  }
+}

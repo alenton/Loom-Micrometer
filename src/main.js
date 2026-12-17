@@ -13,6 +13,7 @@ import { InputManager } from './input.js';
 import { createMarble, stepMarblePhysics } from './physics.js';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, LoomRenderer } from './renderer.js';
 import { MoveBudgetManager } from './rules/moveBudget.js';
+import { computeCalibrationAccuracy, DiegeticHud } from './ui/hud.js';
 
 export { LOGICAL_WIDTH, LOGICAL_HEIGHT };
 
@@ -69,6 +70,7 @@ export function bootstrap() {
   configureCanvasResolution(canvas, ctx);
 
   const renderer = new LoomRenderer(LOGICAL_WIDTH, LOGICAL_HEIGHT);
+  const hud = new DiegeticHud(LOGICAL_WIDTH, LOGICAL_HEIGHT);
   const stateMachine = new StateMachine(GAME_STATES.TITLE);
 
   const benchDial = new MicrometerNode({
@@ -157,9 +159,14 @@ export function bootstrap() {
         stateMachine.transition(GAME_STATES.CALIBRATING);
       }
     },
-    onStageClick() {
+    onStageClick(point) {
       if (stateMachine.is(GAME_STATES.TITLE)) {
         stateMachine.transition(GAME_STATES.CALIBRATING);
+        return;
+      }
+      if (stateMachine.is(GAME_STATES.CALIBRATING) && hud.hitTestLaunchButton(point.x, point.y)) {
+        resetBench();
+        stateMachine.transition(GAME_STATES.SIMULATING_MARBLE);
       }
     },
     onReleaseMarble() {
@@ -242,14 +249,18 @@ export function bootstrap() {
         selected: input.selectedDialId === benchDial.id,
       });
 
-      const refundNote = refundBannerTimer > 0 ? '  |  +1 EXACT MATCH REFUND!' : '';
-      const telemetry = `MOVES: ${moveBudget.movesRemaining}  |  STATE: ${stateMachine.currentState}  |  ${Math.round(gameLoop.fps)} FPS`;
-      renderer.drawHudChrome(
-        ctx,
-        STATE_LABELS[stateMachine.currentState] || stateMachine.currentState,
-        `MOVES LEFT: ${moveBudget.movesRemaining}  |  SPACE: RELEASE  |  R: RESET${refundNote}`,
-        telemetry
-      );
+      hud.render(ctx, {
+        state: stateMachine.currentState,
+        levelNumber: 1,
+        totalLevels: 1,
+        movesRemaining: moveBudget.movesRemaining,
+        refundStreak: moveBudget.streak,
+        accuracyPercent: computeCalibrationAccuracy([benchDial]),
+        pointerX: input.pointer.x,
+        pointerY: input.pointer.y,
+        failReason: stateMachine.payload?.reason ?? null,
+        refundBannerTimer,
+      });
     },
   });
 
