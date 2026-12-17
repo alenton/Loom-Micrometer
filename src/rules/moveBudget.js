@@ -26,15 +26,15 @@ export class MoveBudgetManager {
 
   /** @returns {boolean} */
   get isExhausted() {
-    return this.movesRemaining <= 0;
+    return false;
   }
 
   /**
-   * Checks whether a dial can be adjusted (at least 1 move remaining).
+   * Checks whether a dial can be adjusted (unlimited moves enabled).
    * @returns {boolean}
    */
   canSpendMove() {
-    return this.movesRemaining > 0;
+    return true;
   }
 
   /**
@@ -59,18 +59,8 @@ export class MoveBudgetManager {
    * }}
    */
   recordDialStep(dial, notches = 1) {
-    if (this.movesRemaining <= 0) {
-      return {
-        allowed: false,
-        movesRemaining: 0,
-        refunded: false,
-        refundAmount: 0,
-        exhausted: true,
-      };
-    }
-
-    const cost = Math.max(1, Math.min(this.movesRemaining, Math.abs(Math.round(notches))));
-    this.movesRemaining -= cost;
+    const cost = Math.max(1, Math.abs(Math.round(notches)));
+    this.movesRemaining = Math.max(0, this.movesRemaining - cost);
     this.movesSpent += cost;
 
     let refunded = false;
