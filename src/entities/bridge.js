@@ -78,6 +78,24 @@ export class WeavingBridge {
   }
 
   /**
+   * Applies a coupled mechanical offset (e.g. 2:1 ratio) on top of the primary target.
+   * @param {'elevation' | 'tilt' | 'extension'} axis
+   * @param {number} deltaNormalized
+   */
+  applyCoupledDelta(axis, deltaNormalized) {
+    if (axis === 'elevation') {
+      const span = this.elevationRange[1] - this.elevationRange[0];
+      this._targetCy += span * deltaNormalized;
+    } else if (axis === 'tilt') {
+      const spanDeg = this.tiltRangeDeg[1] - this.tiltRangeDeg[0];
+      this._targetAngleRad += spanDeg * deltaNormalized * DEG_TO_RAD;
+    } else if (axis === 'extension') {
+      const spanLen = this.extensionRange[1] - this.extensionRange[0];
+      this._targetLength = Math.max(40, this._targetLength + spanLen * deltaNormalized);
+    }
+  }
+
+  /**
    * Smoothly interpolates bridge geometry toward its calibrated targets.
    * @param {number} dt
    * @param {number} [smoothSpeed=DEFAULT_SMOOTH_SPEED]
@@ -128,7 +146,8 @@ export class BridgeLinkageSystem {
   }
 
   /**
-   * Reads all micrometer vernier values and updates linked bridge targets.
+   * Reads all micrometer vernier values and updates linked bridge targets,
+   * including any coupled mechanical ratios.
    */
   syncTargets() {
     for (const dial of this.micrometers) {
@@ -136,6 +155,18 @@ export class BridgeLinkageSystem {
       const bridge = this.bridges.find((b) => b.id === dial.bridgeId);
       if (!bridge) continue;
       bridge.setAxisNormalized(dial.axis, dial.normalized);
+    }
+
+    for (const dial of this.micrometers) {
+      if (!Array.isArray(dial.couplings)) continue;
+      for (const coupling of dial.couplings) {
+        const bridge = this.bridges.find((b) => b.id === coupling.bridgeId);
+        if (!bridge) continue;
+        bridge.applyCoupledDelta(
+          coupling.axis,
+          (dial.normalized - 0.5) * (coupling.ratio ?? 0.5)
+        );
+      }
     }
   }
 

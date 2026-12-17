@@ -37,6 +37,7 @@ export class MicrometerNode {
     this.label = config.label ?? 'ELEV';
     this.axis = config.axis ?? 'elevation';
     this.bridgeId = config.bridgeId ?? null;
+    this.couplings = config.couplings ?? [];
     this.targetValue = config.targetValue ?? null;
 
     this._initialSteps = this._valueToSteps(config.initialValue ?? 5.0);
