@@ -1,13 +1,23 @@
 /**
- * G0940: Loom Micrometer — Entry Point (Phase 01)
- * Establishes the fixed 1280x720 logical canvas, DPR-aware scaling,
- * and the core animation loop foundation.
+ * G0940: Loom Micrometer — Entry Point (Phase 02)
+ * Connects the fixed-timestep GameLoop and formal StateMachine to the
+ * 1280x720 logical canvas.
  */
+
+import { GameLoop } from './engine/gameLoop.js';
+import { GAME_STATES, StateMachine } from './engine/stateMachine.js';
 
 export const LOGICAL_WIDTH = 1280;
 export const LOGICAL_HEIGHT = 720;
 
-const MAX_DELTA_SECONDS = 0.05;
+const STATE_LABELS = Object.freeze({
+  [GAME_STATES.TITLE]: 'TITLE  •  ATELIER ENTRANCE',
+  [GAME_STATES.CALIBRATING]: 'CALIBRATING  •  MICROMETER BENCH',
+  [GAME_STATES.SIMULATING_MARBLE]: 'SIMULATING MARBLE  •  SHUTTLE RUN',
+  [GAME_STATES.LEVEL_WIN]: 'LEVEL WIN  •  WEFT LOCKED',
+  [GAME_STATES.LEVEL_FAIL]: 'LEVEL FAIL  •  THREAD SEVERED',
+  [GAME_STATES.VICTORY]: 'VICTORY  •  MASTER TAPESTRY COMPLETE',
+});
 
 /**
  * Configures the canvas backing resolution for crisp HiDPI rendering while
@@ -30,12 +40,10 @@ function configureCanvasResolution(canvas, ctx) {
 }
 
 /**
- * Renders the atmospheric tapestry-loft backdrop and Phase 01 calibration frame.
+ * Renders the atmospheric tapestry-loft backdrop.
  * @param {CanvasRenderingContext2D} ctx
- * @param {number} elapsedSeconds
  */
-function renderBackdrop(ctx, elapsedSeconds) {
-  // Deep loft timber & indigo shadow gradient
+function renderBackdrop(ctx) {
   const bg = ctx.createRadialGradient(
     LOGICAL_WIDTH * 0.5,
     LOGICAL_HEIGHT * 0.42,
@@ -50,7 +58,6 @@ function renderBackdrop(ctx, elapsedSeconds) {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-  // Subtle vertical warp threads and horizontal weft threads
   ctx.save();
   ctx.lineWidth = 1;
   for (let x = 32; x < LOGICAL_WIDTH; x += 32) {
@@ -67,10 +74,8 @@ function renderBackdrop(ctx, elapsedSeconds) {
     ctx.lineTo(LOGICAL_WIDTH - 24, y + 0.5);
     ctx.stroke();
   }
-  ctx.restore();
 
   // Inner brass vernier perimeter rule
-  ctx.save();
   ctx.strokeStyle = 'rgba(184, 138, 68, 0.35)';
   ctx.lineWidth = 1.5;
   ctx.strokeRect(20, 20, LOGICAL_WIDTH - 40, LOGICAL_HEIGHT - 40);
@@ -88,48 +93,94 @@ function renderBackdrop(ctx, elapsedSeconds) {
     ctx.lineTo(x + 0.5, LOGICAL_HEIGHT - 20 - tickLen);
     ctx.stroke();
   }
+  ctx.restore();
+}
 
-  // Softly breathing silk-gold center emblem
-  const pulse = 0.5 + 0.5 * Math.sin(elapsedSeconds * 1.8);
+/**
+ * Renders the title screen emblem or active state overlay for Phase 02.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {StateMachine} stateMachine
+ * @param {GameLoop} gameLoop
+ * @param {number} elapsedSeconds
+ */
+function renderStateOverlay(ctx, stateMachine, gameLoop, elapsedSeconds) {
   const cx = LOGICAL_WIDTH * 0.5;
   const cy = LOGICAL_HEIGHT * 0.5;
+  const pulse = 0.5 + 0.5 * Math.sin(elapsedSeconds * 1.8);
 
-  const glow = ctx.createRadialGradient(cx, cy, 12, cx, cy, 240);
-  glow.addColorStop(0, `rgba(218, 172, 92, ${0.14 + pulse * 0.06})`);
-  glow.addColorStop(1, 'rgba(218, 172, 92, 0)');
-  ctx.fillStyle = glow;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 240, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.save();
 
-  ctx.strokeStyle = `rgba(212, 168, 92, ${0.35 + pulse * 0.15})`;
-  ctx.lineWidth = 1.25;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 108, 0, Math.PI * 2);
-  ctx.stroke();
+  if (stateMachine.is(GAME_STATES.TITLE)) {
+    const glow = ctx.createRadialGradient(cx, cy, 12, cx, cy, 240);
+    glow.addColorStop(0, `rgba(218, 172, 92, ${0.14 + pulse * 0.06})`);
+    glow.addColorStop(1, 'rgba(218, 172, 92, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 240, 0, Math.PI * 2);
+    ctx.fill();
 
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+    ctx.strokeStyle = `rgba(212, 168, 92, ${0.35 + pulse * 0.15})`;
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 118, 0, Math.PI * 2);
+    ctx.stroke();
 
-  ctx.fillStyle = '#d4a85c';
-  ctx.font = '600 13px Consolas, "Courier New", monospace';
-  ctx.fillText('G0940  •  TAPESTRY PRECISION INSTRUMENT', cx, cy - 32);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
 
-  ctx.fillStyle = '#f3e7cf';
-  ctx.font = '700 38px Georgia, "Palatino Linotype", serif';
-  ctx.fillText('Loom Micrometer', cx, cy + 4);
+    ctx.fillStyle = '#d4a85c';
+    ctx.font = '600 13px Consolas, "Courier New", monospace';
+    ctx.fillText('G0940  •  TAPESTRY PRECISION INSTRUMENT', cx, cy - 38);
 
-  ctx.fillStyle = 'rgba(239, 228, 204, 0.65)';
-  ctx.font = '14px Consolas, "Courier New", monospace';
-  ctx.fillText('1280 × 720 LOGICAL STAGE  |  PHASE 01 SCAFFOLD READY', cx, cy + 42);
+    ctx.fillStyle = '#f3e7cf';
+    ctx.font = '700 40px Georgia, "Palatino Linotype", serif';
+    ctx.fillText('Loom Micrometer', cx, cy);
+
+    ctx.fillStyle = `rgba(239, 228, 204, ${0.65 + pulse * 0.3})`;
+    ctx.font = '14px Consolas, "Courier New", monospace';
+    ctx.fillText('CLICK OR PRESS ENTER TO BEGIN CALIBRATION', cx, cy + 44);
+  } else {
+    // Active loft bench header badge
+    ctx.fillStyle = 'rgba(20, 14, 11, 0.86)';
+    ctx.strokeStyle = 'rgba(184, 138, 68, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.fillRect(42, 42, 480, 52);
+    ctx.strokeRect(42, 42, 480, 52);
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#d4a85c';
+    ctx.font = '600 12px Consolas, "Courier New", monospace';
+    ctx.fillText(STATE_LABELS[stateMachine.currentState] || stateMachine.currentState, 58, 60);
+
+    ctx.fillStyle = 'rgba(239, 228, 204, 0.72)';
+    ctx.font = '12px Consolas, "Courier New", monospace';
+    ctx.fillText(
+      `STATE TIME ${stateMachine.stateElapsed.toFixed(2)}s  |  SPACE: LAUNCH  |  ESC: TITLE`,
+      58,
+      79
+    );
+  }
+
+  // Subtle bottom-right telemetry strip (fixed-timestep proof)
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'bottom';
+  ctx.fillStyle = 'rgba(239, 228, 204, 0.45)';
+  ctx.font = '11px Consolas, "Courier New", monospace';
+  ctx.fillText(
+    `STATE: ${stateMachine.currentState}  |  FIXED 60Hz  |  TICKS ${gameLoop.tickCount}  |  ${Math.round(gameLoop.fps)} FPS`,
+    LOGICAL_WIDTH - 32,
+    LOGICAL_HEIGHT - 28
+  );
 
   ctx.restore();
 }
 
 /**
  * Initializes and runs the G0940: Loom Micrometer application.
+ * @returns {{ stateMachine: StateMachine, gameLoop: GameLoop }}
  */
-function bootstrap() {
+export function bootstrap() {
   const canvas = document.getElementById('game-canvas');
   if (!(canvas instanceof HTMLCanvasElement)) {
     throw new Error('Required #game-canvas element was not found.');
@@ -142,31 +193,65 @@ function bootstrap() {
 
   configureCanvasResolution(canvas, ctx);
 
+  const stateMachine = new StateMachine(GAME_STATES.TITLE);
+
+  const gameLoop = new GameLoop({
+    onFixedUpdate(fixedDt) {
+      stateMachine.update(fixedDt);
+    },
+    onRender(_alpha, _frameDt, elapsedSeconds) {
+      renderBackdrop(ctx);
+      renderStateOverlay(ctx, stateMachine, gameLoop, elapsedSeconds);
+    },
+  });
+
   const handleResize = () => configureCanvasResolution(canvas, ctx);
   window.addEventListener('resize', handleResize);
 
-  let lastTimestamp = performance.now();
-  let elapsedSeconds = 0;
+  const handleCanvasClick = () => {
+    canvas.focus();
+    if (stateMachine.is(GAME_STATES.TITLE)) {
+      stateMachine.transition(GAME_STATES.CALIBRATING);
+    }
+  };
 
-  /**
-   * Main animation frame callback.
-   * @param {number} now
-   */
-  function frame(now) {
-    const rawDt = (now - lastTimestamp) / 1000;
-    lastTimestamp = now;
-    const dt = Math.min(Math.max(rawDt, 0), MAX_DELTA_SECONDS);
-    elapsedSeconds += dt;
+  const handleKeyDown = (event) => {
+    if (event.code === 'Enter' && stateMachine.is(GAME_STATES.TITLE)) {
+      event.preventDefault();
+      stateMachine.transition(GAME_STATES.CALIBRATING);
+      return;
+    }
 
-    renderBackdrop(ctx, elapsedSeconds);
-    window.requestAnimationFrame(frame);
-  }
+    if (event.code === 'Space' && stateMachine.is(GAME_STATES.CALIBRATING)) {
+      event.preventDefault();
+      stateMachine.transition(GAME_STATES.SIMULATING_MARBLE);
+      return;
+    }
 
-  window.requestAnimationFrame(frame);
+    if (event.code === 'KeyR' && stateMachine.isAny(GAME_STATES.SIMULATING_MARBLE, GAME_STATES.LEVEL_FAIL, GAME_STATES.LEVEL_WIN)) {
+      event.preventDefault();
+      stateMachine.transition(GAME_STATES.CALIBRATING);
+      return;
+    }
+
+    if (event.code === 'Escape' && !stateMachine.is(GAME_STATES.TITLE)) {
+      event.preventDefault();
+      stateMachine.transition(GAME_STATES.TITLE);
+    }
+  };
+
+  canvas.addEventListener('click', handleCanvasClick);
+  window.addEventListener('keydown', handleKeyDown);
+
+  gameLoop.start();
+
+  return { stateMachine, gameLoop };
 }
 
-if (document.readyState === 'loading') {
-  window.addEventListener('DOMContentLoaded', bootstrap, { once: true });
-} else {
-  bootstrap();
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', () => bootstrap(), { once: true });
+  } else {
+    bootstrap();
+  }
 }
