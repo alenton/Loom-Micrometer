@@ -17,6 +17,7 @@ import { LOGICAL_HEIGHT, LOGICAL_WIDTH, LoomRenderer } from './renderer.js';
 import { SaveSystem } from './progression/saveSystem.js';
 import { MoveBudgetManager } from './rules/moveBudget.js';
 import { computeCalibrationAccuracy, DiegeticHud } from './ui/hud.js';
+import { computeGhostTrajectory, EffectsManager } from './vfx/particles.js';
 
 export { LOGICAL_WIDTH, LOGICAL_HEIGHT };
 
@@ -76,6 +77,7 @@ export function bootstrap() {
   const hud = new DiegeticHud(LOGICAL_WIDTH, LOGICAL_HEIGHT);
   const saveSystem = new SaveSystem(LEVELS.length);
   const audio = new SoundSynthesizer();
+  const vfx = new EffectsManager();
   const stateMachine = new StateMachine(GAME_STATES.TITLE);
 
   let currentLevelIndex = 0;
@@ -133,6 +135,7 @@ export function bootstrap() {
         if (budgetResult.refunded) {
           refundBannerTimer = 1.6;
           audio.playRefundChime();
+          vfx.emitSparkBurst(dial.x, dial.y, 20);
         }
         linkageSystem.syncTargets();
       }
@@ -211,8 +214,13 @@ export function bootstrap() {
         refundBannerTimer = Math.max(0, refundBannerTimer - fixedDt);
       }
 
+      vfx.update(fixedDt);
       if (stateMachine.is(GAME_STATES.SIMULATING_MARBLE)) {
         const result = stepMarblePhysics(marble, bridges, fixedDt);
+        vfx.recordTrail(marble.x, marble.y, fixedDt);
+        if (result.contacts.length > 0) {
+          vfx.triggerShake(3.5, 0.12);
+        }
         audio.updateRollingHum(Math.hypot(marble.vx, marble.vy), result.grounded);
         for (const thread of warpThreads) {
           if (thread.intersectsMarble(marble)) {
@@ -220,6 +228,7 @@ export function bootstrap() {
             marble.severed = true;
             audio.stopRollingHum();
             audio.playWarpSnap();
+            vfx.triggerShake(7, 0.22);
             stateMachine.transition(GAME_STATES.LEVEL_FAIL, { reason: 'warp_thread' });
             return;
           }
@@ -255,9 +264,16 @@ export function bootstrap() {
         return;
       }
 
+      const shake = vfx.getShakeOffset();
+      ctx.save();
+      ctx.translate(shake.x, shake.y);
+
       linkageSystem.drawLinkageFilaments(ctx);
       for (const bridge of bridges) {
         renderer.drawWeavingBridge(ctx, bridge);
+      }
+      if (stateMachine.is(GAME_STATES.CALIBRATING)) {
+        vfx.renderGhostTrajectory(ctx, computeGhostTrajectory(LEVELS[currentLevelIndex].marbleSpawn, bridges));
       }
       // Goal shuttle basket
       ctx.save();
@@ -273,6 +289,7 @@ export function bootstrap() {
       for (const thread of warpThreads) {
         thread.render(ctx);
       }
+      vfx.render(ctx);
       renderer.drawMarble(ctx, marble);
       for (const dial of micrometers) {
         dial.render(ctx, {
@@ -280,6 +297,7 @@ export function bootstrap() {
           selected: input.selectedDialId === dial.id,
         });
       }
+      ctx.restore();
 
       hud.render(ctx, {
         state: stateMachine.currentState,
