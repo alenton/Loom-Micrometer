@@ -11,6 +11,7 @@ import { MicrometerNode } from './entities/micrometer.js';
 import { InputManager } from './input.js';
 import { createMarble, stepMarblePhysics } from './physics.js';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, LoomRenderer } from './renderer.js';
+import { MoveBudgetManager } from './rules/moveBudget.js';
 
 export { LOGICAL_WIDTH, LOGICAL_HEIGHT };
 
@@ -75,10 +76,14 @@ export function bootstrap() {
     y: 540,
     radius: 62,
     initialValue: 5.0,
+    targetValue: 5.5,
     label: 'ELEV',
     axis: 'elevation',
     bridgeId: 'bridge-adjustable',
   });
+
+  const moveBudget = new MoveBudgetManager(12);
+  let refundBannerTimer = 0;
 
   const bridges = [
     new WeavingBridge({ id: 'bridge-feed', cx: 370, cy: 295, length: 325, angleDeg: 12 }),
@@ -122,8 +127,15 @@ export function bootstrap() {
       if (!stateMachine.is(GAME_STATES.CALIBRATING) || dialId !== benchDial.id) {
         return;
       }
+      if (!moveBudget.canSpendMove()) {
+        return;
+      }
       const res = benchDial.stepBy(deltaSteps);
       if (res.changed) {
+        const budgetResult = moveBudget.recordDialStep(benchDial, Math.abs(res.actualDelta));
+        if (budgetResult.refunded) {
+          refundBannerTimer = 1.6;
+        }
         linkageSystem.syncTargets();
       }
     },
@@ -146,6 +158,11 @@ export function bootstrap() {
     onRestart() {
       if (!stateMachine.is(GAME_STATES.TITLE)) {
         resetBench();
+        benchDial.reset();
+        moveBudget.reset();
+        refundBannerTimer = 0;
+        linkageSystem.syncTargets();
+        bridges[1].snapToTarget();
         stateMachine.transition(GAME_STATES.CALIBRATING, null, { force: true });
       }
     },
@@ -164,6 +181,9 @@ export function bootstrap() {
       input.update(fixedDt);
       linkageSystem.update(fixedDt);
       stateMachine.update(fixedDt);
+      if (refundBannerTimer > 0) {
+        refundBannerTimer = Math.max(0, refundBannerTimer - fixedDt);
+      }
 
       if (stateMachine.is(GAME_STATES.SIMULATING_MARBLE)) {
         const result = stepMarblePhysics(marble, bridges, fixedDt);
@@ -194,11 +214,12 @@ export function bootstrap() {
         selected: input.selectedDialId === benchDial.id,
       });
 
-      const telemetry = `STATE: ${stateMachine.currentState}  |  FIXED 60Hz  |  TICKS ${gameLoop.tickCount}  |  ${Math.round(gameLoop.fps)} FPS`;
+      const refundNote = refundBannerTimer > 0 ? '  |  +1 EXACT MATCH REFUND!' : '';
+      const telemetry = `MOVES: ${moveBudget.movesRemaining}  |  STATE: ${stateMachine.currentState}  |  ${Math.round(gameLoop.fps)} FPS`;
       renderer.drawHudChrome(
         ctx,
         STATE_LABELS[stateMachine.currentState] || stateMachine.currentState,
-        'DIAL: ELEVATE BRIDGE  |  SPACE: RELEASE MARBLE  |  R: RESET',
+        `MOVES LEFT: ${moveBudget.movesRemaining}  |  SPACE: RELEASE  |  R: RESET${refundNote}`,
         telemetry
       );
     },
