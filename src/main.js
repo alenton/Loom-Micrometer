@@ -17,6 +17,7 @@ import { LOGICAL_HEIGHT, LOGICAL_WIDTH, LoomRenderer } from './renderer.js';
 import { SaveSystem } from './progression/saveSystem.js';
 import { MoveBudgetManager } from './rules/moveBudget.js';
 import { computeCalibrationAccuracy, DiegeticHud } from './ui/hud.js';
+import { TutorialOverlay } from './ui/tutorialOverlay.js';
 import { computeGhostTrajectory, EffectsManager } from './vfx/particles.js';
 
 export { LOGICAL_WIDTH, LOGICAL_HEIGHT };
@@ -75,6 +76,7 @@ export function bootstrap() {
 
   const renderer = new LoomRenderer(LOGICAL_WIDTH, LOGICAL_HEIGHT);
   const hud = new DiegeticHud(LOGICAL_WIDTH, LOGICAL_HEIGHT);
+  const tutorial = new TutorialOverlay();
   const saveSystem = new SaveSystem(LEVELS.length);
   const audio = new SoundSynthesizer();
   const vfx = new EffectsManager();
@@ -110,6 +112,7 @@ export function bootstrap() {
     goal = { ...level.goal };
     refundBannerTimer = 0;
     resetMarbleToSpawn();
+    tutorial.show(level.id);
     if (typeof input !== 'undefined') {
       input.setSelectedDial(micrometers[0]?.id ?? null);
     }
@@ -157,6 +160,10 @@ export function bootstrap() {
       }
     },
     onConfirm() {
+      if (tutorial.visible) {
+        tutorial.hide();
+        return;
+      }
       if (stateMachine.is(GAME_STATES.TITLE)) {
         loadLevel(0);
         stateMachine.transition(GAME_STATES.CALIBRATING);
@@ -176,6 +183,10 @@ export function bootstrap() {
       }
     },
     onStageClick(point) {
+      if (tutorial.visible) {
+        tutorial.hide();
+        return;
+      }
       if (stateMachine.is(GAME_STATES.TITLE)) {
         loadLevel(0);
         stateMachine.transition(GAME_STATES.CALIBRATING);
@@ -193,6 +204,10 @@ export function bootstrap() {
       }
     },
     onReleaseMarble() {
+      if (tutorial.visible) {
+        tutorial.hide();
+        return;
+      }
       if (stateMachine.is(GAME_STATES.CALIBRATING)) {
         resetMarbleToSpawn();
         stateMachine.transition(GAME_STATES.SIMULATING_MARBLE);
@@ -216,6 +231,7 @@ export function bootstrap() {
   const gameLoop = new GameLoop({
     onFixedUpdate(fixedDt) {
       input.update(fixedDt);
+      tutorial.update(fixedDt);
       linkageSystem.update(fixedDt);
       for (const thread of warpThreads) {
         thread.update(fixedDt);
@@ -325,6 +341,7 @@ export function bootstrap() {
         starsByLevel: saveSystem.data.starsByLevel,
         micrometers,
       });
+      tutorial.render(ctx, LOGICAL_WIDTH, LOGICAL_HEIGHT);
     },
   });
 
