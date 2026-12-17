@@ -8,6 +8,7 @@ import { GameLoop } from './engine/gameLoop.js';
 import { GAME_STATES, StateMachine } from './engine/stateMachine.js';
 import { BridgeLinkageSystem, WeavingBridge } from './entities/bridge.js';
 import { MicrometerNode } from './entities/micrometer.js';
+import { WarpThread } from './entities/warpThread.js';
 import { InputManager } from './input.js';
 import { createMarble, stepMarblePhysics } from './physics.js';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH, LoomRenderer } from './renderer.js';
@@ -81,6 +82,18 @@ export function bootstrap() {
     axis: 'elevation',
     bridgeId: 'bridge-adjustable',
   });
+
+  const warpThreads = [
+    new WarpThread({
+      id: 'warp-01',
+      x1: 680,
+      y1: 215,
+      x2: 680,
+      y2: 300,
+      swayAmplitude: 18,
+      swayFrequency: 2.2,
+    }),
+  ];
 
   const moveBudget = new MoveBudgetManager(12);
   let refundBannerTimer = 0;
@@ -160,6 +173,7 @@ export function bootstrap() {
         resetBench();
         benchDial.reset();
         moveBudget.reset();
+        for (const thread of warpThreads) thread.reset();
         refundBannerTimer = 0;
         linkageSystem.syncTargets();
         bridges[1].snapToTarget();
@@ -180,6 +194,9 @@ export function bootstrap() {
     onFixedUpdate(fixedDt) {
       input.update(fixedDt);
       linkageSystem.update(fixedDt);
+      for (const thread of warpThreads) {
+        thread.update(fixedDt);
+      }
       stateMachine.update(fixedDt);
       if (refundBannerTimer > 0) {
         refundBannerTimer = Math.max(0, refundBannerTimer - fixedDt);
@@ -187,6 +204,14 @@ export function bootstrap() {
 
       if (stateMachine.is(GAME_STATES.SIMULATING_MARBLE)) {
         const result = stepMarblePhysics(marble, bridges, fixedDt);
+        for (const thread of warpThreads) {
+          if (thread.intersectsMarble(marble)) {
+            thread.triggered = true;
+            marble.severed = true;
+            stateMachine.transition(GAME_STATES.LEVEL_FAIL, { reason: 'warp_thread' });
+            return;
+          }
+        }
         if (result.fallen) {
           stateMachine.transition(GAME_STATES.LEVEL_FAIL, { reason: 'gap_fall' });
         }
@@ -207,6 +232,9 @@ export function bootstrap() {
       linkageSystem.drawLinkageFilaments(ctx);
       for (const bridge of bridges) {
         renderer.drawWeavingBridge(ctx, bridge);
+      }
+      for (const thread of warpThreads) {
+        thread.render(ctx);
       }
       renderer.drawMarble(ctx, marble);
       benchDial.render(ctx, {
