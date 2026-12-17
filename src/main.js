@@ -4,6 +4,7 @@
  * brushed brass micrometer housings, engraved vernier ticks, and warm lantern lighting.
  */
 
+import { SoundSynthesizer } from './audio.js';
 import { GameLoop } from './engine/gameLoop.js';
 import { GAME_STATES, StateMachine } from './engine/stateMachine.js';
 import { BridgeLinkageSystem, WeavingBridge } from './entities/bridge.js';
@@ -74,6 +75,7 @@ export function bootstrap() {
   const renderer = new LoomRenderer(LOGICAL_WIDTH, LOGICAL_HEIGHT);
   const hud = new DiegeticHud(LOGICAL_WIDTH, LOGICAL_HEIGHT);
   const saveSystem = new SaveSystem(LEVELS.length);
+  const audio = new SoundSynthesizer();
   const stateMachine = new StateMachine(GAME_STATES.TITLE);
 
   let currentLevelIndex = 0;
@@ -126,9 +128,11 @@ export function bootstrap() {
       }
       const res = dial.stepBy(deltaSteps);
       if (res.changed) {
+        audio.playDialClick();
         const budgetResult = moveBudget.recordDialStep(dial, Math.abs(res.actualDelta));
         if (budgetResult.refunded) {
           refundBannerTimer = 1.6;
+          audio.playRefundChime();
         }
         linkageSystem.syncTargets();
       }
@@ -209,15 +213,20 @@ export function bootstrap() {
 
       if (stateMachine.is(GAME_STATES.SIMULATING_MARBLE)) {
         const result = stepMarblePhysics(marble, bridges, fixedDt);
+        audio.updateRollingHum(Math.hypot(marble.vx, marble.vy), result.grounded);
         for (const thread of warpThreads) {
           if (thread.intersectsMarble(marble)) {
             thread.triggered = true;
             marble.severed = true;
+            audio.stopRollingHum();
+            audio.playWarpSnap();
             stateMachine.transition(GAME_STATES.LEVEL_FAIL, { reason: 'warp_thread' });
             return;
           }
         }
         if (Math.hypot(marble.x - goal.x, marble.y - goal.y) <= marble.radius + goal.radius) {
+          audio.stopRollingHum();
+          audio.playVictoryFanfare();
           saveSystem.recordLevelWin(
             LEVELS[currentLevelIndex].id,
             moveBudget.movesRemaining,
@@ -227,8 +236,11 @@ export function bootstrap() {
           return;
         }
         if (result.fallen) {
+          audio.stopRollingHum();
           stateMachine.transition(GAME_STATES.LEVEL_FAIL, { reason: 'gap_fall' });
         }
+      } else {
+        audio.stopRollingHum();
       }
     },
     onRender(_alpha, _frameDt, elapsedSeconds) {
@@ -288,6 +300,11 @@ export function bootstrap() {
 
   const handleResize = () => configureCanvasResolution(canvas, ctx);
   window.addEventListener('resize', handleResize);
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyM' && !e.repeat) {
+      audio.toggleMute();
+    }
+  });
 
   gameLoop.start();
 
