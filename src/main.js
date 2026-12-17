@@ -1,11 +1,12 @@
 /**
- * G0940: Loom Micrometer — Entry Point (Phase 02)
- * Connects the fixed-timestep GameLoop and formal StateMachine to the
- * 1280x720 logical canvas.
+ * G0940: Loom Micrometer — Entry Point (Phase 03)
+ * Connects InputManager (rotary mouse drag, scroll wheel, keyboard fine-tuning,
+ * Space release, R instant restart) with GameLoop and StateMachine.
  */
 
 import { GameLoop } from './engine/gameLoop.js';
 import { GAME_STATES, StateMachine } from './engine/stateMachine.js';
+import { InputManager } from './input.js';
 
 export const LOGICAL_WIDTH = 1280;
 export const LOGICAL_HEIGHT = 720;
@@ -75,12 +76,10 @@ function renderBackdrop(ctx) {
     ctx.stroke();
   }
 
-  // Inner brass vernier perimeter rule
   ctx.strokeStyle = 'rgba(184, 138, 68, 0.35)';
   ctx.lineWidth = 1.5;
   ctx.strokeRect(20, 20, LOGICAL_WIDTH - 40, LOGICAL_HEIGHT - 40);
 
-  // Top & bottom micrometer scale ticks
   ctx.strokeStyle = 'rgba(212, 168, 92, 0.32)';
   ctx.lineWidth = 1;
   for (let x = 64; x <= LOGICAL_WIDTH - 64; x += 16) {
@@ -97,13 +96,74 @@ function renderBackdrop(ctx) {
 }
 
 /**
- * Renders the title screen emblem or active state overlay for Phase 02.
+ * Draws the interactive Phase 03 test thimble dial when on the calibration bench.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {{ id: string, x: number, y: number, radius: number, steps: number, lastSource: string }} dial
+ * @param {boolean} isHovered
+ */
+function renderCalibrationTestDial(ctx, dial, isHovered) {
+  ctx.save();
+  ctx.translate(dial.x, dial.y);
+
+  // Outer brass ring
+  ctx.beginPath();
+  ctx.arc(0, 0, dial.radius, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(30, 21, 15, 0.92)';
+  ctx.fill();
+  ctx.lineWidth = isHovered ? 2.5 : 1.75;
+  ctx.strokeStyle = isHovered ? '#e2b96f' : '#b88a44';
+  ctx.stroke();
+
+  // Vernier tick ring
+  for (let i = 0; i < 36; i += 1) {
+    const angle = (i / 36) * Math.PI * 2;
+    const inner = i % 3 === 0 ? dial.radius - 14 : dial.radius - 8;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
+    ctx.lineTo(Math.cos(angle) * (dial.radius - 3), Math.sin(angle) * (dial.radius - 3));
+    ctx.strokeStyle = i % 3 === 0 ? 'rgba(226, 185, 111, 0.7)' : 'rgba(239, 228, 204, 0.25)';
+    ctx.lineWidth = i % 3 === 0 ? 1.5 : 1;
+    ctx.stroke();
+  }
+
+  // Rotating indicator needle (10 deg per step)
+  const pointerAngle = -Math.PI / 2 + dial.steps * (Math.PI / 18);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(Math.cos(pointerAngle) * (dial.radius - 18), Math.sin(pointerAngle) * (dial.radius - 18));
+  ctx.strokeStyle = '#f5d287';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, 8, 0, Math.PI * 2);
+  ctx.fillStyle = '#d4a85c';
+  ctx.fill();
+
+  // Digital vernier readout below dial
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = '#f3e7cf';
+  ctx.font = '600 15px Consolas, "Courier New", monospace';
+  ctx.fillText(`${(dial.steps * 0.1).toFixed(1)} mm`, 0, dial.radius + 16);
+
+  ctx.fillStyle = 'rgba(239, 228, 204, 0.6)';
+  ctx.font = '12px Consolas, "Courier New", monospace';
+  ctx.fillText(`DRAG / WHEEL / A-D  (${dial.lastSource.toUpperCase()})`, 0, dial.radius + 38);
+
+  ctx.restore();
+}
+
+/**
+ * Renders the title screen emblem or active state overlay.
  * @param {CanvasRenderingContext2D} ctx
  * @param {StateMachine} stateMachine
  * @param {GameLoop} gameLoop
+ * @param {InputManager} input
+ * @param {{ id: string, x: number, y: number, radius: number, steps: number, lastSource: string }} previewDial
  * @param {number} elapsedSeconds
  */
-function renderStateOverlay(ctx, stateMachine, gameLoop, elapsedSeconds) {
+function renderStateOverlay(ctx, stateMachine, gameLoop, input, previewDial, elapsedSeconds) {
   const cx = LOGICAL_WIDTH * 0.5;
   const cy = LOGICAL_HEIGHT * 0.5;
   const pulse = 0.5 + 0.5 * Math.sin(elapsedSeconds * 1.8);
@@ -140,12 +200,11 @@ function renderStateOverlay(ctx, stateMachine, gameLoop, elapsedSeconds) {
     ctx.font = '14px Consolas, "Courier New", monospace';
     ctx.fillText('CLICK OR PRESS ENTER TO BEGIN CALIBRATION', cx, cy + 44);
   } else {
-    // Active loft bench header badge
     ctx.fillStyle = 'rgba(20, 14, 11, 0.86)';
     ctx.strokeStyle = 'rgba(184, 138, 68, 0.45)';
     ctx.lineWidth = 1;
-    ctx.fillRect(42, 42, 480, 52);
-    ctx.strokeRect(42, 42, 480, 52);
+    ctx.fillRect(42, 42, 540, 52);
+    ctx.strokeRect(42, 42, 540, 52);
 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
@@ -156,13 +215,18 @@ function renderStateOverlay(ctx, stateMachine, gameLoop, elapsedSeconds) {
     ctx.fillStyle = 'rgba(239, 228, 204, 0.72)';
     ctx.font = '12px Consolas, "Courier New", monospace';
     ctx.fillText(
-      `STATE TIME ${stateMachine.stateElapsed.toFixed(2)}s  |  SPACE: LAUNCH  |  ESC: TITLE`,
+      'A/D or DRAG/WHEEL: DIAL  |  SPACE: RELEASE MARBLE  |  R: RESTART',
       58,
       79
     );
+
+    renderCalibrationTestDial(
+      ctx,
+      previewDial,
+      input.hoveredDialId === previewDial.id
+    );
   }
 
-  // Subtle bottom-right telemetry strip (fixed-timestep proof)
   ctx.textAlign = 'right';
   ctx.textBaseline = 'bottom';
   ctx.fillStyle = 'rgba(239, 228, 204, 0.45)';
@@ -178,7 +242,7 @@ function renderStateOverlay(ctx, stateMachine, gameLoop, elapsedSeconds) {
 
 /**
  * Initializes and runs the G0940: Loom Micrometer application.
- * @returns {{ stateMachine: StateMachine, gameLoop: GameLoop }}
+ * @returns {{ stateMachine: StateMachine, gameLoop: GameLoop, input: InputManager }}
  */
 export function bootstrap() {
   const canvas = document.getElementById('game-canvas');
@@ -194,58 +258,75 @@ export function bootstrap() {
   configureCanvasResolution(canvas, ctx);
 
   const stateMachine = new StateMachine(GAME_STATES.TITLE);
+  const previewDial = {
+    id: 'bench-thimble-01',
+    x: LOGICAL_WIDTH * 0.5,
+    y: LOGICAL_HEIGHT * 0.5,
+    radius: 74,
+    steps: 0,
+    lastSource: 'ready',
+  };
+
+  const input = new InputManager({
+    canvas,
+    logicalWidth: LOGICAL_WIDTH,
+    logicalHeight: LOGICAL_HEIGHT,
+    getDials: () => (stateMachine.is(GAME_STATES.CALIBRATING) ? [previewDial] : []),
+    onDialStep(dialId, deltaSteps, source) {
+      if (!stateMachine.is(GAME_STATES.CALIBRATING) || dialId !== previewDial.id) {
+        return;
+      }
+      previewDial.steps += deltaSteps;
+      previewDial.lastSource = source;
+    },
+    onConfirm() {
+      if (stateMachine.is(GAME_STATES.TITLE)) {
+        stateMachine.transition(GAME_STATES.CALIBRATING);
+      }
+    },
+    onStageClick() {
+      if (stateMachine.is(GAME_STATES.TITLE)) {
+        stateMachine.transition(GAME_STATES.CALIBRATING);
+      }
+    },
+    onReleaseMarble() {
+      if (stateMachine.is(GAME_STATES.CALIBRATING)) {
+        stateMachine.transition(GAME_STATES.SIMULATING_MARBLE);
+      }
+    },
+    onRestart() {
+      if (!stateMachine.is(GAME_STATES.TITLE)) {
+        previewDial.steps = 0;
+        previewDial.lastSource = 'reset';
+        stateMachine.transition(GAME_STATES.CALIBRATING, null, { force: true });
+      }
+    },
+    onEscape() {
+      if (!stateMachine.is(GAME_STATES.TITLE)) {
+        stateMachine.transition(GAME_STATES.TITLE);
+      }
+    },
+  });
+
+  input.setSelectedDial(previewDial.id);
 
   const gameLoop = new GameLoop({
     onFixedUpdate(fixedDt) {
+      input.update(fixedDt);
       stateMachine.update(fixedDt);
     },
     onRender(_alpha, _frameDt, elapsedSeconds) {
       renderBackdrop(ctx);
-      renderStateOverlay(ctx, stateMachine, gameLoop, elapsedSeconds);
+      renderStateOverlay(ctx, stateMachine, gameLoop, input, previewDial, elapsedSeconds);
     },
   });
 
   const handleResize = () => configureCanvasResolution(canvas, ctx);
   window.addEventListener('resize', handleResize);
 
-  const handleCanvasClick = () => {
-    canvas.focus();
-    if (stateMachine.is(GAME_STATES.TITLE)) {
-      stateMachine.transition(GAME_STATES.CALIBRATING);
-    }
-  };
-
-  const handleKeyDown = (event) => {
-    if (event.code === 'Enter' && stateMachine.is(GAME_STATES.TITLE)) {
-      event.preventDefault();
-      stateMachine.transition(GAME_STATES.CALIBRATING);
-      return;
-    }
-
-    if (event.code === 'Space' && stateMachine.is(GAME_STATES.CALIBRATING)) {
-      event.preventDefault();
-      stateMachine.transition(GAME_STATES.SIMULATING_MARBLE);
-      return;
-    }
-
-    if (event.code === 'KeyR' && stateMachine.isAny(GAME_STATES.SIMULATING_MARBLE, GAME_STATES.LEVEL_FAIL, GAME_STATES.LEVEL_WIN)) {
-      event.preventDefault();
-      stateMachine.transition(GAME_STATES.CALIBRATING);
-      return;
-    }
-
-    if (event.code === 'Escape' && !stateMachine.is(GAME_STATES.TITLE)) {
-      event.preventDefault();
-      stateMachine.transition(GAME_STATES.TITLE);
-    }
-  };
-
-  canvas.addEventListener('click', handleCanvasClick);
-  window.addEventListener('keydown', handleKeyDown);
-
   gameLoop.start();
 
-  return { stateMachine, gameLoop };
+  return { stateMachine, gameLoop, input };
 }
 
 if (typeof document !== 'undefined') {
